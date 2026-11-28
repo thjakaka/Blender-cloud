@@ -1,0 +1,120 @@
+name: Blender Cloud
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/blender.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Instalar Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender
+          blender --version
+
+      - name: Criar cena 3D
+        run: |
+          mkdir -p output
+
+          cat > render.py <<'PY'
+          import bpy
+          from mathutils import Vector
+          import math
+          import os
+
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+
+          scene = bpy.context.scene
+          scene.render.engine = 'CYCLES'
+          scene.cycles.device = 'CPU'
+          scene.cycles.samples = 32
+          scene.cycles.use_denoising = True
+
+          bpy.ops.mesh.primitive_monkey_add(
+              location=(0, 0, 1.1)
+          )
+          obj = bpy.context.object
+          obj.rotation_euler.z = math.radians(-20)
+
+          sub = obj.modifiers.new('Smooth', 'SUBSURF')
+          sub.levels = 2
+          sub.render_levels = 2
+
+          for poly in obj.data.polygons:
+              poly.use_smooth = True
+
+          mat = bpy.data.materials.new('Copper')
+          mat.use_nodes = True
+          bsdf = mat.node_tree.nodes.get('Principled BSDF')
+          bsdf.inputs['Base Color'].default_value = (
+              0.65, 0.18, 0.05, 1
+          )
+          bsdf.inputs['Metallic'].default_value = 0.8
+          bsdf.inputs['Roughness'].default_value = 0.25
+          obj.data.materials.append(mat)
+
+          bpy.ops.mesh.primitive_plane_add(size=200)
+
+          def aim(obj, target):
+              direction = Vector(target) - obj.location
+              obj.rotation_euler = direction.to_track_quat(
+                  '-Z', 'Y'
+              ).to_euler()
+
+          def light(name, location, power, color):
+              data = bpy.data.lights.new(name, 'AREA')
+              data.energy = power
+              data.color = color
+              data.size = 4
+              lamp = bpy.data.objects.new(name, data)
+              scene.collection.objects.link(lamp)
+              lamp.location = location
+              aim(lamp, (0, 0, 1))
+
+          light('Key', (3, -4, 5), 1000, (1, 0.8, 0.6))
+          light('Fill', (-4, -2, 3), 700, (0.4, 0.6, 1))
+          light('Rim', (1, 4, 4), 1400, (1, 0.5, 0.3))
+
+          bpy.ops.object.camera_add(location=(4, -7, 3))
+          camera = bpy.context.object
+          aim(camera, (0, 0, 1))
+          scene.camera = camera
+          camera.data.lens = 55
+
+          scene.render.resolution_x = 1080
+          scene.render.resolution_y = 1080
+          scene.render.resolution_percentage = 100
+          scene.render.image_settings.file_format = 'PNG'
+          scene.render.filepath = os.path.abspath(
+              'output/render.png'
+          )
+
+          bpy.ops.wm.save_as_mainfile(
+              filepath=os.path.abspath('output/scene.blend')
+          )
+
+          bpy.ops.render.render(write_still=True)
+          print('BLENDER RENDER OK')
+          PY
+
+      - name: Renderizar em modo Headless
+        run: |
+          blender -b --python-exit-code 1 --python render.py
+          test -s output/render.png
+
+      - name: Disponibilizar resultado
+        uses: actions/upload-artifact@v4
+        with:
+          name: Blender-Render
+          path: output/
+          if-no-files-found: error
+
