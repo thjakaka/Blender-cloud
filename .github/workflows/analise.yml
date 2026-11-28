@@ -1,0 +1,47 @@
+name: Analise Cinematografica
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  analisar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar ferramentas
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Analisar referencia
+        run: |
+          mkdir -p output/frames
+          test -s referencia.mp4
+
+          ffprobe -v quiet \
+            -print_format json \
+            -show_format \
+            -show_streams \
+            referencia.mp4 > output/metadata.json
+
+          ffmpeg -i referencia.mp4 \
+            -vf "fps=25,scale=480:-2" \
+            output/frames/frame_%06d.jpg
+
+          ffmpeg -i referencia.mp4 \
+            -vf "select='gt(scene,0.30)',showinfo" \
+            -an -f null - \
+            2> output/cortes.txt
+
+      - name: Exportar analise
+        uses: actions/upload-artifact@v4
+        with:
+          name: Analise-Referencia
+          path: output/
+          if-no-files-found: error
