@@ -1,0 +1,70 @@
+name: Celestial V5 - Video MP4
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/celestial-video.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar Blender e FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender librsvg2-bin ffmpeg python3-yaml
+          blender --version
+      - name: Construir cena V5 existente
+        run: |
+          /usr/bin/python3 - <<'PY'
+          from pathlib import Path
+          import yaml
+          source = yaml.safe_load(Path('.github/workflows/celestial-v5.yml').read_text(encoding='utf-8'))
+          steps = source['jobs']['render']['steps']
+          build = next(s['run'] for s in steps if s.get('name') == 'Build original 3D scene and render validation frames')
+          Path('build_v5.sh').write_text(build, encoding='utf-8')
+          PY
+          bash -e build_v5.sh
+          test -s output/Celestial_Cloud_V5.blend
+      - name: Renderizar todos os 120 fotogramas
+        run: |
+          mkdir -p frames
+          cat > render_video.py <<'PY'
+          import bpy
+          from pathlib import Path
+          s = bpy.context.scene
+          s.render.engine = 'CYCLES'
+          s.cycles.device = 'CPU'
+          s.cycles.samples = 12
+          s.cycles.use_denoising = True
+          s.render.resolution_x = 576
+          s.render.resolution_y = 1024
+          s.render.resolution_percentage = 75
+          s.render.fps = 30
+          s.render.fps_base = 1.0
+          s.frame_start = 1
+          s.frame_end = 120
+          s.frame_step = 1
+          s.render.image_settings.file_format = 'PNG'
+          s.render.filepath = str(Path('frames').resolve()) + '/'
+          bpy.ops.render.render(animation=True)
+          PY
+          blender -b output/Celestial_Cloud_V5.blend --python-exit-code 1 --python render_video.py
+          test "$(find frames -maxdepth 1 -type f -name '*.png' | wc -l)" -eq 120
+      - name: Montar MP4
+        run: |
+          ffmpeg -hide_banner -y -framerate 30 -start_number 1 -i frames/%04d.png -c:v libx264 -crf 18 -pix_fmt yuv420p -movflags +faststart -an output/Celestial_V5_Animacao.mp4
+          test -s output/Celestial_V5_Animacao.mp4
+          ffprobe -v error -show_entries stream=width,height,r_frame_rate,nb_frames:format=duration -of default=noprint_wrappers=1 output/Celestial_V5_Animacao.mp4
+      - name: Disponibilizar video e projeto
+        uses: actions/upload-artifact@v4
+        with:
+          name: Celestial-V5-Video
+          path: output/
+          if-no-files-found: error
