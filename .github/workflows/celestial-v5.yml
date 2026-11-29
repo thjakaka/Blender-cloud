@@ -1,0 +1,237 @@
+name: Celestial V5 - Visual validation
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/celestial-v5.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Install Blender and vector rasterizer
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender librsvg2-bin
+          blender --version
+      - name: Build original 3D scene and render validation frames
+        run: |
+          set -eu
+          mkdir -p output
+          cat > face.svg <<'SVG'
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+          <defs><linearGradient id="skin" x2="1" y2="0.22"><stop stop-color="#c9a7a4"/><stop offset="1" stop-color="#ada0c4"/></linearGradient><linearGradient id="hair" x2="0.8" y2="1"><stop stop-color="#29243e"/><stop offset="1" stop-color="#161627"/></linearGradient></defs>
+          <rect width="1024" height="1024" fill="url(#skin)"/>
+          <!-- Original stylized hair illustration; projected onto the curved mesh. -->
+          <path d="M0 0H1024V462Q971 512 938 648Q922 442 859 340Q820 247 744 217Q794 322 794 466Q748 387 688 310Q618 222 554 182Q585 280 540 327Q496 238 432 188Q342 167 260 230Q212 265 182 395Q160 464 125 410Q114 347 119 300Q54 419 54 600L0 520Z" fill="url(#hair)" stroke="#3f2037" stroke-width="13" stroke-linejoin="round"/>
+          <g fill="none" stroke="#493149" stroke-width="5" opacity=".82" stroke-linecap="round"><path d="M80 335Q145 105 320 99M105 282Q201 105 365 105M403 105Q507 117 540 282M564 94Q685 155 750 358M603 81Q765 126 822 330M779 146Q906 253 935 448"/></g>
+          <!-- Graphic brows and half-lidded eyes. No realistic eyeball geometry. -->
+          <g fill="#2b1529" stroke="#2b1529" stroke-linejoin="round"><path d="M255 433Q307 405 385 404Q413 403 410 427Q408 440 391 440L266 446Q246 446 255 433Z"/><path d="M615 409Q691 395 760 415Q779 422 769 435L633 438Q607 436 615 409Z"/><path d="M253 496Q316 479 408 500Q393 516 380 520Q365 574 326 576Q282 575 278 520Q263 514 253 496Z"/><path d="M612 500Q691 473 767 491Q759 511 742 520Q733 566 693 568Q649 568 640 520Q621 513 612 500Z"/></g>
+          <g fill="#d4b9c5"><path d="M315 508Q334 504 353 507Q349 530 332 529Q319 527 315 508Z"/><circle cx="307" cy="546" r="8"/><path d="M682 505Q701 501 719 503Q717 523 700 523Q686 523 682 505Z"/><circle cx="675" cy="540" r="8"/></g>
+          <path d="M512 579Q501 608 524 612" fill="none" stroke="#2b1529" stroke-width="13" stroke-linecap="round"/>
+          <path d="M449 709Q505 691 564 703Q575 707 560 713L456 720Q443 717 449 709Z" fill="#2b1529"/>
+          </svg>
+          SVG
+          rsvg-convert face.svg -o face.png
+          cat > build.py <<'PY'
+          import bpy, math, os, random
+          from mathutils import Vector
+          from pathlib import Path
+          from math import sin, cos, pi
+          R=random.Random(82)
+          OUT=Path('output').resolve();OUT.mkdir(exist_ok=True)
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          s=bpy.context.scene
+          s.render.engine='CYCLES';s.cycles.device='CPU';s.cycles.samples=24;s.cycles.use_denoising=True
+          s.render.resolution_x=576;s.render.resolution_y=1024;s.render.resolution_percentage=100;s.render.fps=30
+          s.frame_start=1;s.frame_end=120;s.render.image_settings.file_format='PNG'
+          s.view_settings.view_transform='Standard';s.view_settings.exposure=-.1
+          # All assets here are authored geometry or original vector art, not stills from the reference.
+          def color(hex):
+           h=hex.lstrip('#');v=[int(h[i:i+2],16)/255 for i in (0,2,4)];return tuple(x/12.92 if x<=.04045 else ((x+.055)/1.055)**2.4 for x in v)+(1,)
+          def mat(name,h,rough=.88,emission=0):
+           m=bpy.data.materials.new(name);m.diffuse_color=color(h);m.use_nodes=True
+           p=m.node_tree.nodes.get('Principled BSDF');p.inputs['Base Color'].default_value=color(h);p.inputs['Roughness'].default_value=rough;p.inputs['Specular IOR Level'].default_value=.12
+           if emission:p.inputs['Emission Color'].default_value=color(h);p.inputs['Emission Strength'].default_value=emission
+           return m
+          def painted():
+           m=mat('Face | original vector illustration','#c9a7a4');p=m.node_tree.nodes.get('Principled BSDF');t=m.node_tree.nodes.new('ShaderNodeTexImage');t.image=bpy.data.images.load(str(Path('face.png').resolve()));t.image.pack();m.node_tree.links.new(t.outputs['Color'],p.inputs['Base Color']);m.node_tree.links.new(t.outputs['Color'],p.inputs['Emission Color']);p.inputs['Emission Strength'].default_value=.12;return m
+          hair=mat('Hair - dark plum','#201c30');ink=mat('Contour - wine','#351b32');skin=mat('Skin','#c6a8ad');face=painted();robe=mat('Matte olive fabric','#4b4b32');trim=mat('Wine trim','#693547');wrap=mat('Linen wraps','#aa8b68');shoe=mat('Shoes','#292333');wood=mat('Lacquered timber','#482738');roof=mat('Slate roof','#303855');stone=mat('Stone','#626580');mortar=mat('Mortar','#39394c');dark=mat('Shadow recess','#241c35');gold=mat('Aged copper','#9b7153');amber=mat('Lantern paper','#f7a563',emission=2.3);cyan=mat('Celestial script','#87e6fa',emission=2.0);panel=mat('System dark surface','#1d314c',emission=.15);leaf=mat('Night foliage','#284853');blossom=mat('Moon flowers','#9eb6d3',emission=.12)
+          def obj(name,verts,faces,m,parent=None,smooth=False):
+           me=bpy.data.meshes.new(name);me.from_pydata(verts,[],faces);me.update();o=bpy.data.objects.new(name,me);s.collection.objects.link(o);o.data.materials.append(m);o.parent=parent
+           for p in me.polygons:p.use_smooth=smooth
+           return o
+          def empty(name,loc=(0,0,0),parent=None):
+           o=bpy.data.objects.new(name,None);s.collection.objects.link(o);o.parent=parent;o.location=loc;return o
+          def box(name,loc,scale,m,par=None,bevel=.015):
+           bpy.ops.mesh.primitive_cube_add(size=1);o=bpy.context.object;o.name=name;o.parent=par;o.location=loc;o.scale=scale;bpy.ops.object.transform_apply(location=False,rotation=False,scale=True);o.data.materials.append(m)
+           if bevel:mod=o.modifiers.new('Soft edges','BEVEL');mod.width=bevel;mod.segments=2;o.modifiers.new('Weighted normals','WEIGHTED_NORMAL')
+           return o
+          def sphere(name,loc,sc,m,par=None,seg=32,rings=16):
+           bpy.ops.mesh.primitive_uv_sphere_add(segments=seg,ring_count=rings);o=bpy.context.object;o.name=name;o.parent=par;o.location=loc;o.scale=sc;o.data.materials.append(m)
+           for p in o.data.polygons:p.use_smooth=True
+           return o
+          def profile(name,rings,m,par=None,n=48,fold=0):
+           # z, elliptical x/y radii, offset x/y. Hand-defined continuous silhouettes.
+           v=[]
+           for j,(z,rx,ry,cx,cy) in enumerate(rings):
+            for i in range(n):
+             a=2*pi*i/n;k=1+fold*cos(5*a+.4)*sin(pi*j/max(1,len(rings)-1));v.append((cx+rx*cos(a)*k,cy+ry*sin(a)*k,z))
+           f=[tuple(range(n-1,-1,-1))]+[(j*n+i,j*n+(i+1)%n,(j+1)*n+(i+1)%n,(j+1)*n+i) for j in range(len(rings)-1) for i in range(n)]+[tuple(range((len(rings)-1)*n,len(rings)*n))]
+           o=obj(name,v,f,m,par,True);return o
+          def line(name,pts,r,m,par=None,closed=False):
+           d=bpy.data.curves.new(name,'CURVE');d.dimensions='3D';d.bevel_depth=r;d.bevel_resolution=2;sp=d.splines.new('POLY');sp.points.add(len(pts)-1)
+           for p,co in zip(sp.points,pts):p.co=(*co,1)
+           sp.use_cyclic_u=closed;o=bpy.data.objects.new(name,d);s.collection.objects.link(o);o.parent=par;d.materials.append(m);return o
+          def ring(name,z,rx,ry,m,par=None,r=.012):return line(name,[(rx*cos(2*pi*i/72),ry*sin(2*pi*i/72),z) for i in range(72)],r,m,par,True)
+          def column(name,x,y,z0,z1,r,m):
+           return profile(name,[(z0,r,r,x,y),(z0+.07,r,r,x,y),(z1-.07,r,r,x,y),(z1,r,r,x,y)],m,n=20)
+          def head(par,elder=False):
+           # Revolved, sculpted ellipsoid: different front/back depths and subtle jaw taper.
+           n=96;nr=48;v=[];f=[];front=[]
+           for j in range(nr+1):
+            t=pi*j/nr;z=.51*cos(t);rx=.54*sin(t)*(1-.10*max(0,-cos(t)))
+            for i in range(n):
+             a=2*pi*i/n;dy=(.35 if sin(a)<0 else .43)*sin(t)*sin(a);v.append((rx*cos(a),dy,z))
+           for j in range(nr):
+            for i in range(n):
+             f.append((j*n+i,(j+1)*n+i,(j+1)*n+(i+1)%n,j*n+(i+1)%n));front.append(sin(2*pi*(i+.5)/n)<0)
+           o=obj('Sculpted head | editable mesh',v,f,skin if elder else face,par,True);o.data.materials.append(hair)
+           for p,isfront in zip(o.data.polygons,front):p.material_index=0 if isfront else 1
+           uv=o.data.uv_layers.new(name='Projected face illustration')
+           for poly in o.data.polygons:
+            for li in poly.loop_indices:
+             x,y,z=v[o.data.loops[li].vertex_index];uv.data[li].uv=(.5+x/1.12,.5+z/1.04)
+           # Thin dark graphic outline following the silhouette, not a flat plate.
+           line('Head silhouette',[(.535*cos(2*pi*i/100)*(1-.10*max(0,-sin(2*pi*i/100))),-.008,.507*sin(2*pi*i/100)) for i in range(100)],.018,ink,par,True)
+           # Back hair mass and a tied bun have actual depth.
+           sphere('Tied hair knot',(0,.24,.42),(.15,.17,.17),hair,par)
+           return o
+          def make_character(name,loc,scale=1):
+           root=empty(name,loc);root.scale=(scale,)*3
+           pelvis=empty('Hip pivot',(0,0,.94),root)
+           torso=profile('Torso | smooth tailored mesh',[(.0,.20,.13,0,0),(.10,.22,.14,0,0),(.35,.24,.145,0,0),(.56,.27,.15,0,0),(.66,.14,.11,0,0)],robe,pelvis,fold=.035)
+           skirt=profile('Robe | shaped skirt',[(-.56,.34,.19,0,0),(-.52,.34,.185,0,0),(-.28,.28,.16,0,0),(0,.205,.135,0,0),(.06,.20,.13,0,0)],robe,pelvis,fold=.055)
+           ring('Skirt seam',-.53,.337,.19,trim,pelvis,.012);ring('Waistband top',.06,.215,.142,ink,pelvis,.026);ring('Waistband',.03,.215,.142,trim,pelvis,.029)
+           line('Crossed lapel',[(-.11,-.12,.64),(-.06,-.16,.51),(.02,-.16,.40),(.1,-.16,.29)],.034,trim,pelvis)
+           line('Long diagonal lapel',[(.13,-.12,.62),(.07,-.16,.51),(-.03,-.16,.35),(-.13,-.15,.13)],.033,trim,pelvis)
+           line('Sash tail',[(-.08,-.16,.04),(-.10,-.18,-.18),(-.13,-.17,-.38)],.026,trim,pelvis)
+           hd=empty('Head pivot',(0,0,.66),pelvis);neck=empty('Head offset',(0,0,.47),hd);head(neck)
+           arms=[];legs=[]
+           for sign in (-1,1):
+            a=empty('Shoulder '+str(sign),(sign*.22,0,.53),pelvis);a.rotation_euler.y=sign*.09
+            profile('Upper sleeve',[(-.34,.092,.096,0,0),(-.24,.105,.105,0,0),(-.08,.125,.117,0,0),(0,.12,.11,0,0)],robe,a,fold=.025)
+            e=empty('Elbow '+str(sign),(0,0,-.31),a)
+            profile('Lower sleeve',[(-.34,.096,.090,0,0),(-.30,.102,.095,0,0),(-.12,.091,.095,0,0),(0,.105,.10,0,0)],robe,e,fold=.035)
+            ring('Cuff',-.315,.102,.095,trim,e,.013)
+            sphere('Hand',(0,-.005,-.40),(.080,.054,.105),skin,e,24,12)
+            for j in range(3):
+             x=(j-1)*.028;line('Finger ink',[(x,-.052,-.39),(x+.002,-.054,-.44)],.004,ink,e)
+            arms.append((a,e))
+            leg=empty('Hip leg '+str(sign),(sign*.14,0,-.11),pelvis)
+            profile('Trousers',[(-.40,.10,.10,0,0),(0,.115,.11,0,0)],dark,leg)
+            knee=empty('Knee '+str(sign),(0,0,-.39),leg)
+            profile('Linen calf',[(-.33,.065,.07,0,0),(-.25,.075,.081,0,0),(0,.10,.095,0,0)],wrap,knee)
+            for j in range(7):
+             q=j/7;ring('Wrap seam',-.30+q*.29,.069+q*.031,.074+q*.021,gold,knee,.004)
+            sphere('Shoe',(0,-.055,-.365),(.09,.145,.065),shoe,knee,24,12);legs.append((leg,knee))
+           return root,pelvis,hd,arms,legs
+          hero,pelvis,hd,arms,legs=make_character('Protagonista',(-.72,-.65,0),1)
+          # Ground and temple with repeated architectural motifs.
+          box('Foundation',(0,2,-.13),(19,22,.25),mortar,bevel=0)
+          for iy in range(-8,12):
+           for ix in range(-8,9):
+            x=(ix+.5*(iy%2))*.85;y=iy*.66
+            box('Paved flagstone',(x,y,-.035),(.825,.638,.08),stone,bevel=.012)
+          for j in range(3):box('Temple step',(0,3.2+j*.26,.08+j*.13),(10.5,1.2,.15),stone)
+          box('Facade',(0,6.15,2.15),(12,.24,3.8),dark)
+          for x in (-5.4,-3.6,-1.8,0,1.8,3.6,5.4):
+           column('Vermilion pillar',x,4.9,.05,3.65,.14,wood);column('Pillar plinth',x,4.9,.0,.24,.23,stone)
+          for x in (-4.5,-2.7,-.9,.9,2.7,4.5):
+           box('Warm paper window',(x,5.99,2.06),(1.40,.06,1.60),amber,bevel=0)
+           for u in range(6):box('Window lattice',(x-.70+u*.28,5.93,2.06),(.045,.045,1.64),wood,bevel=0)
+           for z in range(6):box('Window lattice',(x,5.92,1.27+z*.32),(1.42,.045,.045),wood,bevel=0)
+          for z in (3.52,3.72):box('Lintel',(0,5.0,z),(12.3,.42,.17),wood)
+          # Swept curved eave, tile ribs running up the roof slope.
+          for side in (-1,1):
+           verts=[]
+           for x in (-6.5,6.5):
+            for j in range(12):
+             t=j/11;verts.append((x,5.0+side*(.12+1.65*t),4.48-.93*t+.25*t**5))
+           obj('Curved roof eave',verts,[(j,j+1,j+13,j+12) for j in range(11)],roof)
+           for j in range(57):
+            x=-6.5+j*13/56;line('Roof tile rib',[(x,5.0+side*(.12+1.65*t/11),4.51-.93*t/11+.25*(t/11)**5) for t in range(12)],.035,roof)
+          def lamp(x,y,z):
+           box('Lantern case',(x,y,z),(.29,.29,.40),amber,bevel=.035)
+           for a in (-1,1):
+            for b in (-1,1):box('Lantern corner',(x+a*.16,y+b*.16,z),(.04,.04,.43),wood,bevel=.005)
+           for k in (-1,1):box('Lantern cap',(x,y,z+k*.22),(.38,.38,.08),wood)
+           d=bpy.data.lights.new('Amber lantern','POINT');d.energy=22;d.color=(1,.32,.11);d.shadow_soft_size=.18;o=bpy.data.objects.new('Lantern glow',d);s.collection.objects.link(o);o.location=(x,y-.10,z)
+          for x in (-4.5,-2.7,-.9,.9,2.7,4.5):lamp(x,4.65,3.12)
+          for x in (-2.6,2.6):column('Garden lantern post',x,.9,0,1.0,.10,wood);lamp(x,.9,1.16)
+          # Original ritual stone with broad facets, asymmetric shape and muted engraved bands.
+          stone_root=empty('Awakening stone',(1.02,-.18,0))
+          profile('Pedestal',[(.0,.64,.52,0,0),(.12,.65,.53,0,0),(.20,.55,.46,0,0),(.32,.55,.46,0,0)],stone,stone_root,n=12)
+          profile('Ritual monolith',[(.30,.47,.34,0,0),(.47,.51,.37,0,0),(1.03,.45,.33,.03,0),(1.72,.32,.26,.06,.01),(2.25,.13,.12,.10,.02),(2.39,.02,.03,.06,.02)],dark,stone_root,n=9)
+          for rr in (.18,.29):line('Etched diagram',[(.02+rr*cos(2*pi*i/70),-.365,1.15+rr*sin(2*pi*i/70)) for i in range(70)],.008,gold,stone_root,True)
+          # Two side garden masses; faceted leaves and flowers, physically situated in the world.
+          for side in (-1,1):
+           for j in range(18):
+            x=side*R.uniform(2.4,5.8);y=R.uniform(-1,4.6);sphere('Shrub',(x,y,.22),(.35,.23,.20),leaf,seg=12,rings=8)
+            for k in range(4):
+             px=x+R.uniform(-.3,.3);py=y+R.uniform(-.25,.25);z=R.uniform(.23,.40)
+             line('Flower stem',[(px,py,.08),(px,py,z)],.007,leaf)
+             for a in range(5):sphere('Flower petal',(px+.035*cos(a*2*pi/5),py+.035*sin(a*2*pi/5),z),(.035,.020,.012),blossom,seg=8,rings=6)
+          # Lighting: cold moonlight separated from local amber; no global purple wash.
+          if s.world is None:s.world=bpy.data.worlds.new('Night world')
+          s.world.use_nodes=True;s.world.node_tree.nodes['Background'].inputs[0].default_value=(.10,.12,.30,1);s.world.node_tree.nodes['Background'].inputs[1].default_value=.23
+          def aim(o,p):o.rotation_euler=(Vector(p)-o.location).to_track_quat('-Z','Y').to_euler()
+          def area(name,loc,power,rgb,size,target):
+           d=bpy.data.lights.new(name,'AREA');d.energy=power;d.color=rgb;d.shape='DISK';d.size=size;o=bpy.data.objects.new(name,d);s.collection.objects.link(o);o.location=loc;aim(o,target);return o
+          area('Moon key',(-4,-2,7),350,(.34,.46,1),4,(0,0,1));area('Warm facial light',(2,-4,3.8),115,(1,.56,.33),3,(0,0,1.7));area('Cool rim',(-2,3,4),280,(.30,.62,1),2,(0,0,1.6))
+          # Actual camera and original notification panel, separate from character geometry.
+          bpy.ops.object.camera_add();cam=bpy.context.object;s.camera=cam;cam.data.lens=43;cam.data.sensor_fit='VERTICAL'
+          ui=empty('Celestial system overlay',(0,0,0),cam);ui.location=(.0,-.75,-3.0)
+          # Camera parent uses local -Z facing the scene, local +Y screen up.
+          box('Notification card',(0,0,0),(1.14,.50,.018),panel,ui,.025)
+          def text(name,body,loc,size,m,parent):
+           d=bpy.data.curves.new(name,'FONT');d.body=body;d.size=size;d.align_x='CENTER';o=bpy.data.objects.new(name,d);s.collection.objects.link(o);o.parent=parent;o.location=loc;d.materials.append(m);return o
+          text('Title','SISTEMA CELESTIAL',(0,.125,.014),.084,cyan,ui);text('Status','DESPERTAR CONCLUIDO',(0,.015,.014),.064,cyan,ui);text('Level','POTENCIAL: INCLASSIFICAVEL',(0,-.102,.014),.047,cyan,ui)
+          # Distinct articulated movements, timed camera cuts are represented by animated camera keys.
+          def key(o,prop,f,val):setattr(o,prop,val);o.keyframe_insert(data_path=prop,frame=f)
+          for f in (1,8,16,24,32,40):
+           phase=2*pi*(f-1)/24;u=(f-1)/39
+           key(hero,'location',f,(-.72+.32*u,-.65+.42*u,0));key(pelvis,'location',f,(0,0,.94+.025*sin(phase*2)))
+           for i,(leg,knee) in enumerate(legs):
+            swing=.14*sin(phase+i*pi);key(leg,'rotation_euler',f,(swing,0,0));key(knee,'rotation_euler',f,(max(0,-swing)*.65,0,0))
+           for i,(a,e) in enumerate(arms):key(a,'rotation_euler',f,(.12*sin(phase+(1-i)*pi),(-1 if i==0 else 1)*.09,0))
+          for f in (44,64,90,120):
+           key(hero,'location',f,(-.40,-.23,0));key(pelvis,'location',f,(0,0,.94))
+           for leg,knee in legs:key(leg,'rotation_euler',f,(0,0,0));key(knee,'rotation_euler',f,(0,0,0))
+          right,elbow=arms[1]
+          for f,y,ey in [(40,.09,0),(48,-.20,-.18),(62,-1.14,-.25),(90,-1.14,-.25),(110,-.55,-.18),(120,-.26,0)]:key(right,'rotation_euler',f,(0,y,0));key(elbow,'rotation_euler',f,(0,ey,0))
+          for f,z in [(1,0),(40,0),(58,.22),(80,.22),(103,-.10),(120,-.08)]:key(hd,'rotation_euler',f,(0,0,z))
+          for f,loc,target in [(1,(.0,-6.3,2.9),(.15,0,1.43)),(44,(.05,-5.4,2.65),(.16,0,1.40)),(64,(.04,-4.65,2.42),(.16,0,1.53)),(90,(.03,-4.65,2.42),(.16,0,1.53)),(120,(.02,-5.0,2.55),(.16,0,1.45))]:
+           cam.location=loc;aim(cam,target);cam.keyframe_insert(data_path='location',frame=f);cam.keyframe_insert(data_path='rotation_euler',frame=f)
+          for f,k in [(1,0.0001),(84,.0001),(91,1.04),(98,1),(120,1)]:key(ui,'scale',f,(k,k,k))
+          s.frame_set(64);bpy.ops.wm.save_as_mainfile(filepath=str(OUT/'Celestial_Cloud_V5.blend'))
+          for f in (1,64,105):
+           s.frame_set(f);s.render.filepath=str(OUT/f'validacao_{f:04d}.png');bpy.ops.render.render(write_still=True)
+          print('CELESTIAL_VALIDATION_RENDER_OK')
+          PY
+          blender -b --python-exit-code 1 --python build.py
+          test -s output/Celestial_Cloud_V5.blend
+          test -s output/validacao_0001.png
+          test -s output/validacao_0064.png
+          test -s output/validacao_0105.png
+      - name: Upload validation project and renders
+        uses: actions/upload-artifact@v4
+        with:
+          name: Celestial-V5-Validation
+          path: output/
+          if-no-files-found: error
