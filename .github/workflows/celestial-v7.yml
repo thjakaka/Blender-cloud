@@ -1,0 +1,714 @@
+name: Celestial V7 - Contornos e Direcao
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/celestial-v7.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - name: Instalar Blender e FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender librsvg2-bin ffmpeg
+          blender --version
+      - name: Recuperar exatamente o audio aprovado na V6
+        uses: actions/download-artifact@v4
+        with:
+          name: Celestial-V6-Video
+          run-id: 46334326947
+          github-token: ${{ github.token }}
+          path: approved-v6
+      - name: Criar os modelos, animacoes e imagens de revisao
+        run: |
+          set -eu
+          mkdir -p output frames
+          cat > face.svg <<'SVG'
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+          <defs><linearGradient id="skin" x2="1" y2="0.22"><stop stop-color="#d3c0d0"/><stop offset="1" stop-color="#b6b6d9"/></linearGradient><linearGradient id="hair" x2="0.8" y2="1"><stop stop-color="#263343"/><stop offset="1" stop-color="#141d2f"/></linearGradient></defs>
+          <rect width="1024" height="1024" fill="url(#skin)"/>
+          <!-- Original stylized hair illustration; projected onto the curved mesh. -->
+          <path d="M0 0H1024V462Q971 512 938 648Q922 442 859 340Q820 247 744 217Q794 322 794 466Q748 387 688 310Q618 222 554 182Q585 280 540 327Q496 238 432 188Q342 167 260 230Q212 265 182 395Q160 464 125 410Q114 347 119 300Q54 419 54 600L0 520Z" fill="url(#hair)" stroke="#3f2037" stroke-width="13" stroke-linejoin="round"/>
+          <g fill="none" stroke="#493149" stroke-width="5" opacity=".82" stroke-linecap="round"><path d="M80 335Q145 105 320 99M105 282Q201 105 365 105M403 105Q507 117 540 282M564 94Q685 155 750 358M603 81Q765 126 822 330M779 146Q906 253 935 448"/></g>
+          <!-- Graphic brows and half-lidded eyes. No realistic eyeball geometry. -->
+          <g fill="#391b30" stroke="#391b30" stroke-linejoin="round"><path d="M255 433Q307 405 385 404Q413 403 410 427Q408 440 391 440L266 446Q246 446 255 433Z"/><path d="M615 409Q691 395 760 415Q779 422 769 435L633 438Q607 436 615 409Z"/><path d="M253 496Q316 479 408 500Q393 516 380 520Q365 574 326 576Q282 575 278 520Q263 514 253 496Z"/><path d="M612 500Q691 473 767 491Q759 511 742 520Q733 566 693 568Q649 568 640 520Q621 513 612 500Z"/></g>
+          <g fill="#d4b9c5"><path d="M315 508Q334 504 353 507Q349 530 332 529Q319 527 315 508Z"/><circle cx="307" cy="546" r="8"/><path d="M682 505Q701 501 719 503Q717 523 700 523Q686 523 682 505Z"/><circle cx="675" cy="540" r="8"/></g>
+          <path d="M512 579Q501 608 524 612" fill="none" stroke="#391b30" stroke-width="13" stroke-linecap="round"/>
+          <path d="M449 709Q505 691 564 703Q575 707 560 713L456 720Q443 717 449 709Z" fill="#391b30"/>
+          </svg>
+          SVG
+          cat > face_blink.svg <<'SVG'
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+          <defs><linearGradient id="skin" x2="1" y2="0.22"><stop stop-color="#d3c0d0"/><stop offset="1" stop-color="#b6b6d9"/></linearGradient><linearGradient id="hair" x2="0.8" y2="1"><stop stop-color="#263343"/><stop offset="1" stop-color="#141d2f"/></linearGradient></defs>
+          <rect width="1024" height="1024" fill="url(#skin)"/>
+          <!-- Original stylized hair illustration; projected onto the curved mesh. -->
+          <path d="M0 0H1024V462Q971 512 938 648Q922 442 859 340Q820 247 744 217Q794 322 794 466Q748 387 688 310Q618 222 554 182Q585 280 540 327Q496 238 432 188Q342 167 260 230Q212 265 182 395Q160 464 125 410Q114 347 119 300Q54 419 54 600L0 520Z" fill="url(#hair)" stroke="#3f2037" stroke-width="13" stroke-linejoin="round"/>
+          <g fill="none" stroke="#493149" stroke-width="5" opacity=".82" stroke-linecap="round"><path d="M80 335Q145 105 320 99M105 282Q201 105 365 105M403 105Q507 117 540 282M564 94Q685 155 750 358M603 81Q765 126 822 330M779 146Q906 253 935 448"/></g>
+          <!-- Graphic brows and half-lidded eyes. No realistic eyeball geometry. -->
+          <g fill="#391b30" stroke="#391b30" stroke-linejoin="round"><path d="M255 433Q307 405 385 404Q413 403 410 427Q408 440 391 440L266 446Q246 446 255 433Z"/><path d="M615 409Q691 395 760 415Q779 422 769 435L633 438Q607 436 615 409Z"/><path d="M253 510Q328 535 408 508" fill="none" stroke-width="13" stroke-linecap="round"/><path d="M612 510Q690 535 767 502" fill="none" stroke-width="13" stroke-linecap="round"/></g>
+          
+          <path d="M512 579Q501 608 524 612" fill="none" stroke="#391b30" stroke-width="13" stroke-linecap="round"/>
+          <path d="M449 709Q505 691 564 703Q575 707 560 713L456 720Q443 717 449 709Z" fill="#391b30"/>
+          </svg>
+          SVG
+          cat > face_reaction.svg <<'SVG'
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+          <defs><linearGradient id="skin" x2="1" y2="0.22"><stop stop-color="#d3c0d0"/><stop offset="1" stop-color="#b6b6d9"/></linearGradient><linearGradient id="hair" x2="0.8" y2="1"><stop stop-color="#263343"/><stop offset="1" stop-color="#141d2f"/></linearGradient></defs>
+          <rect width="1024" height="1024" fill="url(#skin)"/>
+          <!-- Original stylized hair illustration; projected onto the curved mesh. -->
+          <path d="M0 0H1024V462Q971 512 938 648Q922 442 859 340Q820 247 744 217Q794 322 794 466Q748 387 688 310Q618 222 554 182Q585 280 540 327Q496 238 432 188Q342 167 260 230Q212 265 182 395Q160 464 125 410Q114 347 119 300Q54 419 54 600L0 520Z" fill="url(#hair)" stroke="#3f2037" stroke-width="13" stroke-linejoin="round"/>
+          <g fill="none" stroke="#493149" stroke-width="5" opacity=".82" stroke-linecap="round"><path d="M80 335Q145 105 320 99M105 282Q201 105 365 105M403 105Q507 117 540 282M564 94Q685 155 750 358M603 81Q765 126 822 330M779 146Q906 253 935 448"/></g>
+          <!-- Graphic brows and half-lidded eyes. No realistic eyeball geometry. -->
+          <g fill="#391b30" stroke="#391b30" stroke-linejoin="round"><path d="M255 416Q307 379 385 382Q413 381 410 405Q408 418 391 418L266 428Q246 429 255 416Z"/><path d="M615 385Q691 368 760 391Q779 398 769 411L633 414Q607 412 615 385Z"/><path d="M253 496Q316 479 408 500Q393 516 380 520Q365 574 326 576Q282 575 278 520Q263 514 253 496Z"/><path d="M612 500Q691 473 767 491Q759 511 742 520Q733 566 693 568Q649 568 640 520Q621 513 612 500Z"/></g>
+          <g fill="#d4b9c5"><path d="M315 508Q334 504 353 507Q349 530 332 529Q319 527 315 508Z"/><circle cx="307" cy="546" r="8"/><path d="M682 505Q701 501 719 503Q717 523 700 523Q686 523 682 505Z"/><circle cx="675" cy="540" r="8"/></g>
+          <path d="M512 579Q501 608 524 612" fill="none" stroke="#391b30" stroke-width="13" stroke-linecap="round"/>
+          <path d="M474 700Q510 673 548 699Q564 722 530 739Q492 744 474 720Z" fill="#391b30"/>
+          </svg>
+          SVG
+          cat > elder.svg <<'SVG'
+          <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><rect width="1024" height="1024" fill="#d2b9b4"/><path d="M0 0H1024V510Q925 293 811 258Q650 320 510 274Q349 320 211 268Q82 315 0 540Z" fill="#aeb7c2" stroke="#452a3d" stroke-width="12"/><g fill="#9c7881"><path d="M234 425Q325 364 412 409L406 441Q328 411 240 444Z"/><path d="M610 409Q704 364 790 425L784 444Q704 410 614 441Z"/></g><g fill="#391b30"><path d="M240 492Q329 478 416 503Q398 545 329 547Q270 548 254 513Z"/><path d="M610 503Q703 478 790 492L776 513Q759 548 700 547Q632 545 610 503Z"/><path d="M500 570Q482 604 523 614" fill="none" stroke="#391b30" stroke-width="13" stroke-linecap="round"/><path d="M458 682Q510 668 562 683Q515 704 458 682Z"/></g><g fill="none" stroke="#927d9c" stroke-width="8" opacity=".85"><path d="M226 474L195 457M224 495L189 503M797 474L828 457M800 495L835 503M281 570Q332 589 381 568M644 568Q702 589 747 570"/></g></svg>
+          SVG
+          cat > build.py <<'PY'
+          import bpy, math, os, random
+          from mathutils import Vector
+          from pathlib import Path
+          from math import sin, cos, pi
+          R=random.Random(82)
+          OUT=Path('output').resolve();OUT.mkdir(exist_ok=True)
+          bpy.ops.wm.read_factory_settings(use_empty=True)
+          s=bpy.context.scene
+          s.render.engine='CYCLES';s.cycles.device='CPU';s.cycles.samples=24;s.cycles.use_denoising=True
+          s.render.resolution_x=576;s.render.resolution_y=1024;s.render.resolution_percentage=100;s.render.fps=30
+          s.frame_start=1;s.frame_end=120;s.render.image_settings.file_format='PNG'
+          s.view_settings.view_transform='Standard';s.view_settings.exposure=-.1
+          # All assets here are authored geometry or original vector art, not stills from the reference.
+          def color(hex):
+           h=hex.lstrip('#');v=[int(h[i:i+2],16)/255 for i in (0,2,4)];return tuple(x/12.92 if x<=.04045 else ((x+.055)/1.055)**2.4 for x in v)+(1,)
+          def mat(name,h,rough=.88,emission=0):
+           m=bpy.data.materials.new(name);m.diffuse_color=color(h);m.use_nodes=True
+           p=m.node_tree.nodes.get('Principled BSDF');p.inputs['Base Color'].default_value=color(h);p.inputs['Roughness'].default_value=rough;p.inputs['Specular IOR Level'].default_value=.12
+           if emission:p.inputs['Emission Color'].default_value=color(h);p.inputs['Emission Strength'].default_value=emission
+           return m
+          def painted():
+           m=mat('Face | original vector illustration','#c9a7a4');p=m.node_tree.nodes.get('Principled BSDF');t=m.node_tree.nodes.new('ShaderNodeTexImage');t.image=bpy.data.images.load(str(Path('face.png').resolve()));t.image.pack();m.node_tree.links.new(t.outputs['Color'],p.inputs['Base Color']);m.node_tree.links.new(t.outputs['Color'],p.inputs['Emission Color']);p.inputs['Emission Strength'].default_value=.12;return m
+          hair=mat('Hair - dark plum','#201c30');ink=mat('Contour - wine','#351b32');skin=mat('Skin','#c6a8ad');face=painted();robe=mat('Matte olive fabric','#4b4b32');trim=mat('Wine trim','#693547');wrap=mat('Linen wraps','#aa8b68');shoe=mat('Shoes','#292333');wood=mat('Lacquered timber','#482738');roof=mat('Slate roof','#303855');stone=mat('Stone','#626580');mortar=mat('Mortar','#39394c');dark=mat('Shadow recess','#241c35');gold=mat('Aged copper','#9b7153');amber=mat('Lantern paper','#f7a563',emission=2.3);cyan=mat('Celestial script','#87e6fa',emission=2.0);panel=mat('System dark surface','#1d314c',emission=.15);leaf=mat('Night foliage','#284853');blossom=mat('Moon flowers','#9eb6d3',emission=.12)
+          def obj(name,verts,faces,m,parent=None,smooth=False):
+           me=bpy.data.meshes.new(name);me.from_pydata(verts,[],faces);me.update();o=bpy.data.objects.new(name,me);s.collection.objects.link(o);o.data.materials.append(m);o.parent=parent
+           for p in me.polygons:p.use_smooth=smooth
+           return o
+          def empty(name,loc=(0,0,0),parent=None):
+           o=bpy.data.objects.new(name,None);s.collection.objects.link(o);o.parent=parent;o.location=loc;return o
+          def box(name,loc,scale,m,par=None,bevel=.015):
+           bpy.ops.mesh.primitive_cube_add(size=1);o=bpy.context.object;o.name=name;o.parent=par;o.location=loc;o.scale=scale;bpy.ops.object.transform_apply(location=False,rotation=False,scale=True);o.data.materials.append(m)
+           if bevel:mod=o.modifiers.new('Soft edges','BEVEL');mod.width=bevel;mod.segments=2;o.modifiers.new('Weighted normals','WEIGHTED_NORMAL')
+           return o
+          def sphere(name,loc,sc,m,par=None,seg=32,rings=16):
+           bpy.ops.mesh.primitive_uv_sphere_add(segments=seg,ring_count=rings);o=bpy.context.object;o.name=name;o.parent=par;o.location=loc;o.scale=sc;o.data.materials.append(m)
+           for p in o.data.polygons:p.use_smooth=True
+           return o
+          def profile(name,rings,m,par=None,n=48,fold=0):
+           # z, elliptical x/y radii, offset x/y. Hand-defined continuous silhouettes.
+           v=[]
+           for j,(z,rx,ry,cx,cy) in enumerate(rings):
+            for i in range(n):
+             a=2*pi*i/n;k=1+fold*cos(5*a+.4)*sin(pi*j/max(1,len(rings)-1));v.append((cx+rx*cos(a)*k,cy+ry*sin(a)*k,z))
+           f=[tuple(range(n-1,-1,-1))]+[(j*n+i,j*n+(i+1)%n,(j+1)*n+(i+1)%n,(j+1)*n+i) for j in range(len(rings)-1) for i in range(n)]+[tuple(range((len(rings)-1)*n,len(rings)*n))]
+           o=obj(name,v,f,m,par,True);return o
+          def line(name,pts,r,m,par=None,closed=False):
+           d=bpy.data.curves.new(name,'CURVE');d.dimensions='3D';d.bevel_depth=r;d.bevel_resolution=2;sp=d.splines.new('POLY');sp.points.add(len(pts)-1)
+           for p,co in zip(sp.points,pts):p.co=(*co,1)
+           sp.use_cyclic_u=closed;o=bpy.data.objects.new(name,d);s.collection.objects.link(o);o.parent=par;d.materials.append(m);return o
+          def ring(name,z,rx,ry,m,par=None,r=.012):return line(name,[(rx*cos(2*pi*i/72),ry*sin(2*pi*i/72),z) for i in range(72)],r,m,par,True)
+          def column(name,x,y,z0,z1,r,m):
+           return profile(name,[(z0,r,r,x,y),(z0+.07,r,r,x,y),(z1-.07,r,r,x,y),(z1,r,r,x,y)],m,n=20)
+          def head(par,elder=False):
+           # Revolved, sculpted ellipsoid: different front/back depths and subtle jaw taper.
+           n=96;nr=48;v=[];f=[];front=[]
+           for j in range(nr+1):
+            t=pi*j/nr;z=.51*cos(t);rx=.54*sin(t)*(1-.10*max(0,-cos(t)))
+            for i in range(n):
+             a=2*pi*i/n;dy=(.35 if sin(a)<0 else .43)*sin(t)*sin(a);v.append((rx*cos(a),dy,z))
+           for j in range(nr):
+            for i in range(n):
+             f.append((j*n+i,(j+1)*n+i,(j+1)*n+(i+1)%n,j*n+(i+1)%n));front.append(sin(2*pi*(i+.5)/n)<0)
+           o=obj('Sculpted head | editable mesh',v,f,skin if elder else face,par,True);o.data.materials.append(hair)
+           for p,isfront in zip(o.data.polygons,front):p.material_index=0 if isfront else 1
+           uv=o.data.uv_layers.new(name='Projected face illustration')
+           for poly in o.data.polygons:
+            for li in poly.loop_indices:
+             x,y,z=v[o.data.loops[li].vertex_index];uv.data[li].uv=(.5+x/1.12,.5+z/1.04)
+           # Thin dark graphic outline following the silhouette, not a flat plate.
+           line('Head silhouette',[(.535*cos(2*pi*i/100)*(1-.10*max(0,-sin(2*pi*i/100))),-.008,.507*sin(2*pi*i/100)) for i in range(100)],.018,ink,par,True)
+           # Back hair mass and a tied bun have actual depth.
+           sphere('Tied hair knot',(0,.24,.42),(.15,.17,.17),hair,par)
+           return o
+          def make_character(name,loc,scale=1):
+           root=empty(name,loc);root.scale=(scale,)*3
+           pelvis=empty('Hip pivot',(0,0,.94),root)
+           torso=profile('Torso | smooth tailored mesh',[(.0,.20,.13,0,0),(.10,.22,.14,0,0),(.35,.24,.145,0,0),(.56,.27,.15,0,0),(.66,.14,.11,0,0)],robe,pelvis,fold=.035)
+           skirt=profile('Robe | shaped skirt',[(-.56,.34,.19,0,0),(-.52,.34,.185,0,0),(-.28,.28,.16,0,0),(0,.205,.135,0,0),(.06,.20,.13,0,0)],robe,pelvis,fold=.055)
+           ring('Skirt seam',-.53,.337,.19,trim,pelvis,.012);ring('Waistband top',.06,.215,.142,ink,pelvis,.026);ring('Waistband',.03,.215,.142,trim,pelvis,.029)
+           line('Crossed lapel',[(-.11,-.12,.64),(-.06,-.16,.51),(.02,-.16,.40),(.1,-.16,.29)],.034,trim,pelvis)
+           line('Long diagonal lapel',[(.13,-.12,.62),(.07,-.16,.51),(-.03,-.16,.35),(-.13,-.15,.13)],.033,trim,pelvis)
+           line('Sash tail',[(-.08,-.16,.04),(-.10,-.18,-.18),(-.13,-.17,-.38)],.026,trim,pelvis)
+           hd=empty('Head pivot',(0,0,.66),pelvis);neck=empty('Head offset',(0,0,.47),hd);head(neck)
+           arms=[];legs=[]
+           for sign in (-1,1):
+            a=empty('Shoulder '+str(sign),(sign*.22,0,.53),pelvis);a.rotation_euler.y=sign*.09
+            profile('Upper sleeve',[(-.34,.092,.096,0,0),(-.24,.105,.105,0,0),(-.08,.125,.117,0,0),(0,.12,.11,0,0)],robe,a,fold=.025)
+            e=empty('Elbow '+str(sign),(0,0,-.31),a)
+            profile('Lower sleeve',[(-.34,.096,.090,0,0),(-.30,.102,.095,0,0),(-.12,.091,.095,0,0),(0,.105,.10,0,0)],robe,e,fold=.035)
+            ring('Cuff',-.315,.102,.095,trim,e,.013)
+            sphere('Hand',(0,-.005,-.40),(.080,.054,.105),skin,e,24,12)
+            for j in range(3):
+             x=(j-1)*.028;line('Finger ink',[(x,-.052,-.39),(x+.002,-.054,-.44)],.004,ink,e)
+            arms.append((a,e))
+            leg=empty('Hip leg '+str(sign),(sign*.14,0,-.11),pelvis)
+            profile('Trousers',[(-.40,.10,.10,0,0),(0,.115,.11,0,0)],dark,leg)
+            knee=empty('Knee '+str(sign),(0,0,-.39),leg)
+            profile('Linen calf',[(-.33,.065,.07,0,0),(-.25,.075,.081,0,0),(0,.10,.095,0,0)],wrap,knee)
+            for j in range(7):
+             q=j/7;ring('Wrap seam',-.30+q*.29,.069+q*.031,.074+q*.021,gold,knee,.004)
+            sphere('Shoe',(0,-.055,-.365),(.09,.145,.065),shoe,knee,24,12);legs.append((leg,knee))
+           return root,pelvis,hd,arms,legs
+          hero,pelvis,hd,arms,legs=make_character('Protagonista',(-.72,-.65,0),1)
+          # Ground and temple with repeated architectural motifs.
+          box('Foundation',(0,2,-.13),(19,22,.25),mortar,bevel=0)
+          for iy in range(-8,12):
+           for ix in range(-8,9):
+            x=(ix+.5*(iy%2))*.85;y=iy*.66
+            box('Paved flagstone',(x,y,-.035),(.825,.638,.08),stone,bevel=.012)
+          for j in range(3):box('Temple step',(0,3.2+j*.26,.08+j*.13),(10.5,1.2,.15),stone)
+          box('Facade',(0,6.15,2.15),(12,.24,3.8),dark)
+          for x in (-5.4,-3.6,-1.8,0,1.8,3.6,5.4):
+           column('Vermilion pillar',x,4.9,.05,3.65,.14,wood);column('Pillar plinth',x,4.9,.0,.24,.23,stone)
+          for x in (-4.5,-2.7,-.9,.9,2.7,4.5):
+           box('Warm paper window',(x,5.99,2.06),(1.40,.06,1.60),amber,bevel=0)
+           for u in range(6):box('Window lattice',(x-.70+u*.28,5.93,2.06),(.045,.045,1.64),wood,bevel=0)
+           for z in range(6):box('Window lattice',(x,5.92,1.27+z*.32),(1.42,.045,.045),wood,bevel=0)
+          for z in (3.52,3.72):box('Lintel',(0,5.0,z),(12.3,.42,.17),wood)
+          # Swept curved eave, tile ribs running up the roof slope.
+          for side in (-1,1):
+           verts=[]
+           for x in (-6.5,6.5):
+            for j in range(12):
+             t=j/11;verts.append((x,5.0+side*(.12+1.65*t),4.48-.93*t+.25*t**5))
+           obj('Curved roof eave',verts,[(j,j+1,j+13,j+12) for j in range(11)],roof)
+           for j in range(57):
+            x=-6.5+j*13/56;line('Roof tile rib',[(x,5.0+side*(.12+1.65*t/11),4.51-.93*t/11+.25*(t/11)**5) for t in range(12)],.035,roof)
+          def lamp(x,y,z):
+           box('Lantern case',(x,y,z),(.29,.29,.40),amber,bevel=.035)
+           for a in (-1,1):
+            for b in (-1,1):box('Lantern corner',(x+a*.16,y+b*.16,z),(.04,.04,.43),wood,bevel=.005)
+           for k in (-1,1):box('Lantern cap',(x,y,z+k*.22),(.38,.38,.08),wood)
+           d=bpy.data.lights.new('Amber lantern','POINT');d.energy=22;d.color=(1,.32,.11);d.shadow_soft_size=.18;o=bpy.data.objects.new('Lantern glow',d);s.collection.objects.link(o);o.location=(x,y-.10,z)
+          for x in (-4.5,-2.7,-.9,.9,2.7,4.5):lamp(x,4.65,3.12)
+          for x in (-2.6,2.6):column('Garden lantern post',x,.9,0,1.0,.10,wood);lamp(x,.9,1.16)
+          # Original ritual stone with broad facets, asymmetric shape and muted engraved bands.
+          stone_root=empty('Awakening stone',(1.02,-.18,0))
+          profile('Pedestal',[(.0,.64,.52,0,0),(.12,.65,.53,0,0),(.20,.55,.46,0,0),(.32,.55,.46,0,0)],stone,stone_root,n=12)
+          profile('Ritual monolith',[(.30,.47,.34,0,0),(.47,.51,.37,0,0),(1.03,.45,.33,.03,0),(1.72,.32,.26,.06,.01),(2.25,.13,.12,.10,.02),(2.39,.02,.03,.06,.02)],dark,stone_root,n=9)
+          for rr in (.18,.29):line('Etched diagram',[(.02+rr*cos(2*pi*i/70),-.365,1.15+rr*sin(2*pi*i/70)) for i in range(70)],.008,gold,stone_root,True)
+          # Two side garden masses; faceted leaves and flowers, physically situated in the world.
+          for side in (-1,1):
+           for j in range(18):
+            x=side*R.uniform(2.4,5.8);y=R.uniform(-1,4.6);sphere('Shrub',(x,y,.22),(.35,.23,.20),leaf,seg=12,rings=8)
+            for k in range(4):
+             px=x+R.uniform(-.3,.3);py=y+R.uniform(-.25,.25);z=R.uniform(.23,.40)
+             line('Flower stem',[(px,py,.08),(px,py,z)],.007,leaf)
+             for a in range(5):sphere('Flower petal',(px+.035*cos(a*2*pi/5),py+.035*sin(a*2*pi/5),z),(.035,.020,.012),blossom,seg=8,rings=6)
+          # Lighting: cold moonlight separated from local amber; no global purple wash.
+          if s.world is None:s.world=bpy.data.worlds.new('Night world')
+          s.world.use_nodes=True;s.world.node_tree.nodes['Background'].inputs[0].default_value=(.10,.12,.30,1);s.world.node_tree.nodes['Background'].inputs[1].default_value=.23
+          def aim(o,p):o.rotation_euler=(Vector(p)-o.location).to_track_quat('-Z','Y').to_euler()
+          def area(name,loc,power,rgb,size,target):
+           d=bpy.data.lights.new(name,'AREA');d.energy=power;d.color=rgb;d.shape='DISK';d.size=size;o=bpy.data.objects.new(name,d);s.collection.objects.link(o);o.location=loc;aim(o,target);return o
+          area('Moon key',(-4,-2,7),350,(.34,.46,1),4,(0,0,1));area('Warm facial light',(2,-4,3.8),115,(1,.56,.33),3,(0,0,1.7));area('Cool rim',(-2,3,4),280,(.30,.62,1),2,(0,0,1.6))
+          # Actual camera and original notification panel, separate from character geometry.
+          bpy.ops.object.camera_add();cam=bpy.context.object;s.camera=cam;cam.data.lens=43;cam.data.sensor_fit='VERTICAL'
+          ui=empty('Celestial system overlay',(0,0,0),cam);ui.location=(.0,-.75,-3.0)
+          # Camera parent uses local -Z facing the scene, local +Y screen up.
+          box('Notification card',(0,0,0),(1.14,.50,.018),panel,ui,.025)
+          def text(name,body,loc,size,m,parent):
+           d=bpy.data.curves.new(name,'FONT');d.body=body;d.size=size;d.align_x='CENTER';o=bpy.data.objects.new(name,d);s.collection.objects.link(o);o.parent=parent;o.location=loc;d.materials.append(m);return o
+          text('Title','SISTEMA CELESTIAL',(0,.125,.014),.084,cyan,ui);text('Status','DESPERTAR CONCLUIDO',(0,.015,.014),.064,cyan,ui);text('Level','POTENCIAL: INCLASSIFICAVEL',(0,-.102,.014),.047,cyan,ui)
+          # Distinct articulated movements, timed camera cuts are represented by animated camera keys.
+          def key(o,prop,f,val):setattr(o,prop,val);o.keyframe_insert(data_path=prop,frame=f)
+          for f in (1,8,16,24,32,40):
+           phase=2*pi*(f-1)/24;u=(f-1)/39
+           key(hero,'location',f,(-.72+.32*u,-.65+.42*u,0));key(pelvis,'location',f,(0,0,.94+.025*sin(phase*2)))
+           for i,(leg,knee) in enumerate(legs):
+            swing=.14*sin(phase+i*pi);key(leg,'rotation_euler',f,(swing,0,0));key(knee,'rotation_euler',f,(max(0,-swing)*.65,0,0))
+           for i,(a,e) in enumerate(arms):key(a,'rotation_euler',f,(.12*sin(phase+(1-i)*pi),(-1 if i==0 else 1)*.09,0))
+          for f in (44,64,90,120):
+           key(hero,'location',f,(-.40,-.23,0));key(pelvis,'location',f,(0,0,.94))
+           for leg,knee in legs:key(leg,'rotation_euler',f,(0,0,0));key(knee,'rotation_euler',f,(0,0,0))
+          right,elbow=arms[1]
+          for f,y,ey in [(40,.09,0),(48,-.20,-.18),(62,-1.14,-.25),(90,-1.14,-.25),(110,-.55,-.18),(120,-.26,0)]:key(right,'rotation_euler',f,(0,y,0));key(elbow,'rotation_euler',f,(0,ey,0))
+          for f,z in [(1,0),(40,0),(58,.22),(80,.22),(103,-.10),(120,-.08)]:key(hd,'rotation_euler',f,(0,0,z))
+          for f,loc,target in [(1,(.0,-6.3,2.9),(.15,0,1.43)),(44,(.05,-5.4,2.65),(.16,0,1.40)),(64,(.04,-4.65,2.42),(.16,0,1.53)),(90,(.03,-4.65,2.42),(.16,0,1.53)),(120,(.02,-5.0,2.55),(.16,0,1.45))]:
+           cam.location=loc;aim(cam,target);cam.keyframe_insert(data_path='location',frame=f);cam.keyframe_insert(data_path='rotation_euler',frame=f)
+          for f,k in [(1,0.0001),(84,.0001),(91,1.04),(98,1),(120,1)]:key(ui,'scale',f,(k,k,k))
+          
+          # V6: real Blender geometry, deforming cloth and original effects.
+          from bpy_extras.object_utils import world_to_camera_view
+          from mathutils import Quaternion
+          from math import acos, atan2, sqrt
+          import math, random, wave, struct
+          # Remove prior camera and pose animation, preserving actual environment and original face art.
+          for o in (hero,pelvis,hd,cam,ui,*[q for pair in arms+legs for q in pair]):
+              o.animation_data_clear()
+          for o in list(ui.children_recursive)+[ui]: bpy.data.objects.remove(o,do_unlink=True)
+          hero.location=(-.63,-.43,0);pelvis.location=(0,0,.94);hd.rotation_euler=(0,0,0)
+          for a,e in arms: a.rotation_euler=(0,0,0);e.rotation_euler=(0,0,0)
+          for a,e in legs: a.rotation_euler=(0,0,0);e.rotation_euler=(0,0,0)
+          s.render.fps=24;s.frame_start=1;s.frame_end=144
+          s.render.resolution_x=720;s.render.resolution_y=1280;s.render.resolution_percentage=80
+          s.cycles.samples=40;s.cycles.use_adaptive_sampling=True;s.cycles.adaptive_threshold=.035;s.cycles.use_denoising=True
+          s.view_settings.view_transform='AgX'
+          s.view_settings.exposure=.2
+          # Real fabric/stone variation, low amplitude so the stylization is preserved.
+          def fabric_noise(m,scale,strength,dist):
+              n=m.node_tree.nodes;l=m.node_tree.links;p=n.get('Principled BSDF');tex=n.new('ShaderNodeTexNoise');tex.inputs['Scale'].default_value=scale;tex.inputs['Detail'].default_value=2.5
+              bump=n.new('ShaderNodeBump');bump.inputs['Strength'].default_value=strength;bump.inputs['Distance'].default_value=dist;l.new(tex.outputs['Fac'],bump.inputs['Height']);l.new(bump.outputs['Normal'],p.inputs['Normal'])
+          for m in (robe,trim,wrap): fabric_noise(m,92,.18,.025)
+          for m in (stone,dark): fabric_noise(m,15,.25,.065)
+          for m,h in [(robe,'#434336'),(trim,'#753749'),(wood,'#512d3a'),(stone,'#63677e'),(dark,'#303048')]:
+              m.diffuse_color=color(h);m.node_tree.nodes.get('Principled BSDF').inputs['Base Color'].default_value=color(h)
+          # Lower window emission; separate local lighting from luminous paper.
+          amber.node_tree.nodes.get('Principled BSDF').inputs['Emission Strength'].default_value=1.15
+          for o in list(s.objects):
+              if o.type=='LIGHT' and o.data.type=='AREA': bpy.data.objects.remove(o,do_unlink=True)
+          area('Cool broad moon',(-3.2,-3.0,5.1),460,(.40,.51,1),4.3,(0,0,1.5))
+          area('Warm soft key',(2.5,-3.4,3.5),240,(1,.53,.28),3.0,(-.5,-.4,1.5))
+          area('Amber edge',(1.1,2.3,3.5),480,(1,.29,.11),2.3,(-.6,-.4,1.6))
+          area('Blue edge',(-3.0,1.5,3.0),290,(.35,.50,1),2.0,(-.6,-.4,1.7))
+          s.world.node_tree.nodes['Background'].inputs[1].default_value=.33
+          # Temple relief details, banners, shadowed roof brackets and several real light sources.
+          for x in (-5.4,-3.6,-1.8,0,1.8,3.6,5.4):
+              for z in (.24,3.30,3.53):
+                  column('Pillar moulding',x,4.9,z,z+.075,.178,gold)
+              for j in range(3):
+                  box('Layered timber bracket',(x,4.77-j*.09,3.60+j*.105),(.48-j*.10,.63+j*.13,.10),wood)
+          for x in (-3.55,-.0,3.55):
+              banner=mat('Banner cloth '+str(x),'#303c49');fabric_noise(banner,85,.12,.018)
+              vv=[];ff=[]
+              for j in range(17):
+                  u=j/16
+                  for i in range(11):
+                      v=i/10;vv.append((x+(v-.5)*.63,4.67+.035*sin(v*pi*3+u*2),3.35-u*1.13-.09*sin(v*pi)*u**8))
+              for j in range(16):
+                  for i in range(10):a=j*11+i;ff.append((a,a+1,a+12,a+11))
+              bo=obj('Hanging woven banner',vv,ff,banner,smooth=True);mo=bo.modifiers.new('Fabric thickness','SOLIDIFY');mo.thickness=.008
+              line('Banner gold hem',[(x+(i/20-.5)*.63,4.62,2.22-.09*sin(i*pi/20)) for i in range(21)],.009,gold)
+              line('Celestial emblem',[(x+.13*cos(2*pi*i/60),4.61,2.86+.13*sin(2*pi*i/60)) for i in range(60)],.010,gold,closed=True)
+          # Soft low-density atmosphere, physically integrated in the scene.
+          vol=bpy.data.materials.new('Temple atmosphere');vol.use_nodes=True;ns=vol.node_tree.nodes;ns.clear();pv=ns.new('ShaderNodeVolumePrincipled');pv.inputs['Density'].default_value=.008;pv.inputs['Color'].default_value=(.55,.62,.9,1);pv.inputs['Anisotropy'].default_value=.18;ou=ns.new('ShaderNodeOutputMaterial');vol.node_tree.links.new(pv.outputs['Volume'],ou.inputs['Volume'])
+          box('Atmosphere bounds',(0,1,2.4),(15,15,5),vol,bevel=0)
+          # Refine face depth and hair surface (not a billboard). Head remains UV-painted for facial language.
+          headmesh=next(o for o in hero.children_recursive if o.name.startswith('Sculpted head'))
+          for v in headmesh.data.vertices:
+              x,y,z=v.co;v.co.x*=.95;v.co.z*=1.035
+              if y<0:v.co.y=y*.91
+          headmesh.data.update()
+          # Sculpted raised locks, laid over the curved original hair artwork.
+          neckparent=headmesh.parent
+          for idx,coords in enumerate([[(.02,.47,.04),(-.16,.43,.09),(-.25,.34,.075),(-.28,.24,.045),(-.30,.13,.006)],[(.07,.46,.055),(.19,.38,.08),(.28,.25,.065),(.31,.13,.045),(.35,.035,.005)],[(-.17,.43,.035),(-.33,.32,.06),(-.40,.20,.045),(-.43,.07,.004)]]):
+              vv=[];ff=[]
+              for j,(x,z,w) in enumerate(coords):
+                  for k in range(7):
+                      u=(k-3)/3;xx=x+w*u;zz=z
+                      yy=-.319*sqrt(max(.015,1-(xx/.515)**2-(zz/.529)**2))-.012-.025*(1-u*u)*sin(pi*j/(len(coords)-1))
+                      vv.append((xx,yy,zz))
+                  if j:
+                      for k in range(6):a=(j-1)*7+k;ff.append((a,a+1,a+8,a+7))
+              lock=obj('Sculpted hair lock '+str(idx),vv,ff,hair,neckparent,True);mod=lock.modifiers.new('Hair depth','SOLIDIFY');mod.thickness=.016;mod=lock.modifiers.new('Smooth silhouette','SUBSURF');mod.levels=2;mod.render_levels=2
+          # Graphic face blink, with texture variants packed into the .blend.
+          if Path('face_blink.png').exists():
+              nt=face.node_tree;pr=nt.nodes.get('Principled BSDF');old=next(n for n in nt.nodes if n.type=='TEX_IMAGE');blink=nt.nodes.new('ShaderNodeTexImage');blink.image=bpy.data.images.load(str(Path('face_blink.png').resolve()));blink.image.pack();mix=nt.nodes.new('ShaderNodeMixRGB');nt.links.new(old.outputs['Color'],mix.inputs[1]);nt.links.new(blink.outputs['Color'],mix.inputs[2]);nt.links.new(mix.outputs[0],pr.inputs['Base Color']);nt.links.new(mix.outputs[0],pr.inputs['Emission Color'])
+              for f,value in [(1,0),(24,0),(26,1),(28,0),(89,0),(91,1),(94,0),(144,0)]:mix.inputs[0].default_value=value;mix.inputs[0].keyframe_insert(data_path='default_value',frame=f)
+          # Remove old rigid sleeves, glove-hands and crossing tubular collars.
+          for a,e in arms:
+              for o in list(a.children_recursive):
+                  if o.type in {'MESH','CURVE'}: bpy.data.objects.remove(o,do_unlink=True)
+          for o in list(pelvis.children):
+              if o.name.startswith(('Crossed lapel','Long diagonal lapel','Waistband','Sash tail','Skirt seam')):bpy.data.objects.remove(o,do_unlink=True)
+          # Flat cloth lapels that follow the chest, rather than tubes.
+          def strip(name,points,width,m,parent):
+              v=[];f=[]
+              for i,(x,y,z) in enumerate(points):
+                  if i==0: dx,dz=points[1][0]-x,points[1][2]-z
+                  else: dx,dz=x-points[i-1][0],z-points[i-1][2]
+                  length=max(.0001,math.hypot(dx,dz));nx=-dz/length*width/2;nz=dx/length*width/2
+                  v.extend([(x+nx,y,z+nz),(x-nx,y,z-nz)])
+                  if i:f.append((2*i-2,2*i-1,2*i+1,2*i))
+              o=obj(name,v,f,m,parent,True);mod=o.modifiers.new('Cloth thickness','SOLIDIFY');mod.thickness=.012;mod=o.modifiers.new('Rounded seam','BEVEL');mod.width=.008;mod.segments=3;return o
+          strip('Collar inner',[(.10,-.122,.64),(.04,-.158,.49),(-.06,-.158,.32),(-.15,-.144,.10)],.058,ink,pelvis)
+          strip('Collar outer',[(-.11,-.126,.64),(-.04,-.158,.48),(.075,-.167,.34)],.058,trim,pelvis)
+          strip('Collar crossed',[(.125,-.126,.64),(.055,-.17,.49),(-.04,-.164,.33),(-.16,-.145,.095)],.075,trim,pelvis)
+          profile('Flat wrapped belt',[(.008,.218,.147,0,0),(.05,.223,.151,0,0),(.095,.218,.147,0,0)],trim,pelvis,fold=.02)
+          tail=strip('Free sash',[(-.08,-.162,.038),(-.10,-.174,-.12),(-.12,-.194,-.30),(-.14,-.19,-.46)],.075,trim,pelvis)
+          skirt=next(o for o in pelvis.children if o.name.startswith('Robe |'))
+          # Continuous articulated sleeves, animated with actual per-vertex shape keys.
+          # Each ring follows a curved centreline through shoulder, elbow, wrist with fabric folds.
+          N=32;M=17
+          sleeves=[];hands=[]
+          for side in (-1,1):
+              verts=[(0,0,0)]*(N*M);faces=[]
+              for j in range(M-1):
+                  for i in range(N):faces.append((j*N+i,j*N+(i+1)%N,(j+1)*N+(i+1)%N,(j+1)*N+i))
+              so=obj('Continuous sleeve '+str(side),verts,faces,robe,hero,True);so.data.materials.append(trim)
+              for p in so.data.polygons:
+                  if p.index//N>=M-3:p.material_index=1
+              mod=so.modifiers.new('Fabric inner surface','SOLIDIFY');mod.thickness=.015
+              mod=so.modifiers.new('Continuous cloth smoothing','SUBSURF');mod.levels=1;mod.render_levels=1
+              hand=empty('Wrist and fingers '+str(side),(0,0,0),hero)
+              sphere('Palm',(0,0,-.047),(.065,.033,.083),skin,hand,32,16)
+              for i,l in enumerate((.092,.115,.108,.082)):
+                  x=(i-1.5)*.030
+                  pts=[(x,0,-.09),(x*1.10,-.008,-.12),(x*1.13,-.012,-.09-l)]
+                  line('Individual finger '+str(i),pts,.016,skin,hand);sphere('Fingertip',pts[-1],(.016,.016,.018),skin,hand,16,8)
+              line('Thumb',[(-side*.052,0,-.03),(-side*.080,-.012,-.068),(-side*.077,-.017,-.11)],.022,skin,hand)
+              sleeves.append(so);hands.append(hand)
+          # Pose solver uses reachable target; final fingertips meet near side of the monolith, not its center.
+          def smooth(t): t=max(0,min(1,t));return t*t*(3-2*t)
+          def sleeve_coords(side,f):
+              t=(f-1)/24;walk=1-smooth((t-.85)/.35);reach=smooth((t-1.25)/1.0);ret=smooth((t-3.45)/.7)
+              amt=reach*(1-.55*ret) if side==1 else 0
+              sh=Vector((side*.22,0,.94+.53+.018*walk*sin(t*12)))
+              rest=sh+Vector((side*.07,.035*walk*sin(t*9+side),-.62))
+              # Extended wrist, adjusted for fingertip length and slight front-facing stone surface.
+              dest=contact_wrist;w=rest.lerp(dest,amt)
+              d=w-sh;dist=d.length;L1=.39;L2=.40
+              if dist>L1+L2-.008:w=sh+d.normalized()*(L1+L2-.008);d=w-sh;dist=d.length
+              axis=d.normalized();bend=Vector((0,-.45,-1));bend=(bend-axis*bend.dot(axis)).normalized()
+              a=(L1*L1-L2*L2+dist*dist)/(2*dist);e=sh+axis*a+bend*sqrt(max(0,L1*L1-a*a))
+              # Smooth quadratic interpolation around elbow to avoid sleeve gaps.
+              def center(u):
+                  if u<=.5:return sh.lerp(e,u*2)
+                  return e.lerp(w,(u-.5)*2)
+              verts=[]
+              for j in range(M):
+                  u=j/(M-1);c=center(u);tangent=(center(min(1,u+.04))-center(max(0,u-.04))).normalized();ref=Vector((0,1,0));b=tangent.cross(ref).normalized();n=b.cross(tangent).normalized()
+                  rad=.105+.030*(1-u)+.052*u**4;rad*=1+.045*sin(u*22+t*2)*sin(pi*u)
+                  for i in range(N):
+                      ang=i*2*pi/N;rr=rad*(1+.055*cos(ang*5+u*5));p=c+rr*(b*cos(ang)+n*sin(ang)*.80);verts.append(p)
+              return verts,w,(w-e).normalized().lerp(Vector((1,0,0)),amt**3).normalized()
+          # Correct monolith proximity to the reach. Move only the stone and pedestal together.
+          stone_root.location=(.67,-.05,0)
+          bpy.context.view_layer.update()
+          mono=next(o for o in stone_root.children if o.name.startswith('Ritual monolith'))
+          inv=mono.matrix_world.inverted();origin=Vector((-1.3,-.25,1.45));direction=Vector((1,0,0));hit,loc,normal,index=mono.ray_cast(inv@origin,(inv.to_3x3()@direction).normalized())
+          contact=(mono.matrix_world@loc) if hit else Vector((.30,-.25,1.45));contact_wrist=contact-Vector((-.63,-.43,0))-Vector((.205,0,0))
+          # Hands point along the sleeve and separate individual fingers remain readable.
+          for i,side in enumerate((-1,1)):
+              o=sleeves[i];h=hands[i];v,w,d=sleeve_coords(side,1)
+              for q,p in zip(o.data.vertices,v):q.co=p
+              o.data.update();o.shape_key_add(name='Rest')
+              h.rotation_mode='QUATERNION'
+              for f in range(1,146,3):
+                  v,w,d=sleeve_coords(side,f);kb=o.shape_key_add(name='Pose %03d'%f)
+                  for q,p in zip(kb.data,v):q.co=p
+                  for k,val in [(max(0,f-3),0),(f,1),(f+3,0)]:kb.value=val;kb.keyframe_insert(data_path='value',frame=k)
+                  h.location=w;h.rotation_quaternion=Vector((0,0,-1)).rotation_difference(d);h.keyframe_insert(data_path='location',frame=f);h.keyframe_insert(data_path='rotation_quaternion',frame=f)
+          # Root locomotion, breathing, head reaction and fluttering skirt.
+          for f in range(1,146,3):
+              t=(f-1)/24;u=smooth(t/1.15);walk=1-smooth((t-.8)/.35)
+              hero.location=(-.97+.34*u,-.61+.18*u,0);hero.keyframe_insert(data_path='location',frame=f)
+              pelvis.location=(0,0,.94+.016*walk*sin(t*13));pelvis.keyframe_insert(data_path='location',frame=f)
+              for i,(leg,knee) in enumerate(legs):
+                  sw=.18*walk*sin(t*10+i*pi);leg.rotation_euler=(sw,0,0);knee.rotation_euler=(max(0,-sw)*.7,0,0);leg.keyframe_insert(data_path='rotation_euler',frame=f);knee.keyframe_insert(data_path='rotation_euler',frame=f)
+              hd.rotation_euler=(.035*sin(t*2),.015*sin(t*3),.13*smooth((t-1.3)/.65)-.20*smooth((t-3.4)/.6));hd.keyframe_insert(data_path='rotation_euler',frame=f)
+          base=skirt.shape_key_add(name='Rest');fl=skirt.shape_key_add(name='Cloth flutter')
+          for a,b in zip(base.data,fl.data):
+              x,y,z=a.co;w=max(0,min(1,-z/.56));b.co=(x-.065*w*w,y+.035*w*sin(x*12),z+.028*w*sin(x*7))
+          for f,val in [(1,.1),(25,.5),(46,.18),(72,.65),(95,.2),(120,.5),(144,.2)]:fl.value=val;fl.keyframe_insert(data_path='value',frame=f)
+          # Private magical motes: no claim that the public stone emits a visible awakening light.
+          fx=mat('Private spiritual light','#d3b6ff',emission=3.4)
+          for i in range(26):
+              a=2*pi*i/26;r=.08+.16*(i%4)/3
+              o=sphere('Spiritual mote',(.0,0,0),(.013,.013,.013),fx,seg=12,rings=8)
+              for f in (1,58,72,95,120,144):
+                  u=(f-58)/86;v=max(0,u);ang=a+v*5;o.location=(.11+r*cos(ang),-.42+r*sin(ang),1.4+v*.7+.13*sin(a));k=0.0001 if f<58 else (1 if f<120 else .0001);o.scale=(.013*k,)*3;o.keyframe_insert(data_path='location',frame=f);o.keyframe_insert(data_path='scale',frame=f)
+          # Frame actual world-space bounds against the actual portrait projection; never crop the face.
+          def make_cam(name,loc,target,bounds):
+              bpy.ops.object.camera_add(location=loc);c=bpy.context.object;c.name=name;c.data.sensor_fit='AUTO';c.data.lens=55;aim(c,target);bpy.context.view_layer.update()
+              for _ in range(70):
+                  q=[world_to_camera_view(s,c,Vector(p)) for p in bounds]
+                  if min(p.x for p in q)>=.075 and max(p.x for p in q)<=.925 and min(p.y for p in q)>=.15 and max(p.y for p in q)<=.92:break
+                  c.data.lens*=.96
+              return c
+          bounds=[(x,y,z) for x in (-1.55,1.32) for y in (-.84,.55) for z in (.03,2.72)]
+          c1=make_cam('01 | Temple approach',(-.05,-6.8,2.45),(-.10,-.1,1.24),bounds)
+          c2=make_cam('02 | Contact',(.35,-5.2,2.30),(-.1,-.1,1.69),[(x,y,z) for x in (-1.22,1.24) for y in (-.77,.36) for z in (.74,2.71)])
+          c3=make_cam('03 | Private system',(-.24,-6.0,2.45),(-.10,-.1,1.25),bounds)
+          s.camera=c1
+          for f,c in [(1,c1),(34,c2),(83,c3)]:mk=s.timeline_markers.new(c.name,frame=f);mk.camera=c
+          # UI built from geometry in camera space, sized relative to the projection.
+          ui2=empty('Private system HUD',(0,0,0),c3);vf=c3.data.view_frame(scene=s);depth=3.;xs=[p.x*depth/abs(p.z) for p in vf];ys=[p.y*depth/abs(p.z) for p in vf];ww=max(xs)-min(xs);hh=max(ys)-min(ys)
+          ui2.location=(0,min(ys)+hh*.105,-depth);hudgold=mat('HUD muted gold','#f4c68c',emission=1.3);hudbg=mat('HUD indigo','#20213e',emission=.10)
+          box('HUD plate',(0,0,0),(ww*.77,hh*.105,.008),hudbg,ui2,.012)
+          for yy in (-hh*.052,hh*.052):line('HUD border',[(-ww*.37,yy,.012),(ww*.37,yy,.012)],.0025,hudgold,ui2)
+          text('HUD title','S I S T E M A   C E L E S T I A L',(0,hh*.017,.015),ww*.036,hudgold,ui2)
+          text('HUD state','DESPERTAR CONCLUÍDO',(0,-hh*.019,.015),ww*.052,hudgold,ui2)
+          for f,k in [(1,.0001),(83,.0001),(91,1.015),(98,1),(144,1)]:key(ui2,'scale',f,(k,k,k))
+          
+          # This code is appended to the V6 scene builder before saving. Real Blender meshes only.
+          from bpy_extras.object_utils import world_to_camera_view
+          import bmesh
+          # Reference-informed wine outlines, cool teal cloth, and deliberately graphic lighting.
+          s.view_settings.view_transform='Standard';s.view_settings.exposure=-.30
+          s.render.resolution_x=720;s.render.resolution_y=1280;s.render.resolution_percentage=100
+          s.cycles.samples=64;s.cycles.use_denoising=True;s.cycles.use_adaptive_sampling=True;s.cycles.adaptive_threshold=.018
+          s.render.film_transparent=False
+          
+          def tint(m,h,rough=.88,em=.0):
+              p=m.node_tree.nodes.get('Principled BSDF');c=color(h);m.diffuse_color=c
+              p.inputs['Base Color'].default_value=c;p.inputs['Roughness'].default_value=rough
+              p.inputs['Specular IOR Level'].default_value=.08;p.inputs['Emission Color'].default_value=c;p.inputs['Emission Strength'].default_value=em
+              return m
+          for m,h,e in [(robe,'#204a4a',.17),(trim,'#5c273f',.14),(hair,'#172638',.12),(ink,'#391b30',.24),(skin,'#c4b8da',.15),(wrap,'#77728a',.12),(shoe,'#25263b',.1),(wood,'#552742',.06),(roof,'#263754',.09),(stone,'#4b6587',.07),(mortar,'#3e263f',.05),(dark,'#273952',.08),(gold,'#aa7350',.09),(leaf,'#204b59',.12),(blossom,'#9ac5d9',.22)]:tint(m,h,em=e)
+          # Keep texture bumps subtle: hand-painted shapes and lines, not a rough plastic surface.
+          for m in (robe,trim,wrap,stone,dark):
+              for n in m.node_tree.nodes:
+                  if n.type=='BUMP':n.inputs['Strength'].default_value=.055;n.inputs['Distance'].default_value=.013
+          # Eliminate the V6 blanket of bright noisy fog; local atmosphere is added as a distant layer.
+          for o in list(s.objects):
+              if o.name.startswith('Atmosphere bounds'):bpy.data.objects.remove(o,do_unlink=True)
+          for o in list(s.objects):
+              if o.type=='LIGHT' and o.data.type=='AREA':bpy.data.objects.remove(o,do_unlink=True)
+          s.world.node_tree.nodes['Background'].inputs[0].default_value=(.095,.16,.40,1)
+          s.world.node_tree.nodes['Background'].inputs[1].default_value=.30
+          area('V7 moon key',(-4,-3,6),420,(.32,.56,1),3.0,(-.5,0,1.5))
+          area('V7 quiet frontal fill',(-.6,-5,3),105,(.56,.70,1),3.8,(-.6,0,1.8))
+          area('V7 warm practical rim',(3.2,1.2,3.8),220,(1,.28,.13),2.1,(-.4,-.2,1.5))
+          area('V7 cool silhouette rim',(-2.8,2.5,4.6),350,(.28,.60,1),2.0,(-.5,0,1.6))
+          # Round head front silhouette. Equal horizontal/vertical radius, no tapered jaw.
+          for v in headmesh.data.vertices:
+              x,y,z=v.co;v.co.x=x*(.55/(.54*.95))/(1-.10*max(0,-z/(.51*1.035)));v.co.z=z*(.55/(.51*1.035));v.co.y=y*.91
+          headmesh.data.update()
+          for p in headmesh.data.polygons:
+              for li in p.loop_indices:
+                  x,y,z=headmesh.data.vertices[headmesh.data.loops[li].vertex_index].co
+                  headmesh.data.uv_layers.active.data[li].uv=(.5+x/1.13,.5+z/1.10)
+          for o in list(neckparent.children):
+              if o.name.startswith(('Sculpted hair lock','Head silhouette','Tied hair knot')):bpy.data.objects.remove(o,do_unlink=True)
+          # Separate tapered curved locks. Each lock has its own rest and delayed wind deformation.
+          # The rear cap stays on the head; hair-tip motion is driven by individual shape keys.
+          lock_curves=[[(.00,.49,.045),(-.12,.45,.105),(-.21,.34,.095),(-.22,.22,.050),(-.19,.08,.004)],[(.04,.51,.045),(.15,.45,.095),(.24,.35,.09),(.28,.20,.055),(.28,.04,.004)],[(.10,.49,.05),(.28,.42,.085),(.40,.29,.085),(.44,.08,.043),(.42,-.12,.004)],[(-.15,.49,.04),(-.32,.38,.09),(-.43,.22,.07),(-.46,.02,.04),(-.40,-.16,.004)]]
+          for idx,coords in enumerate(lock_curves):
+              vv=[];ff=[]
+              for j,(x,z,w) in enumerate(coords):
+                  for k in range(9):
+                      u=(k-4)/4;xx=x+w*u;zz=z;yy=-.29*sqrt(max(.015,1-(xx/.553)**2-(zz/.553)**2))-.030-.032*(1-u*u)*sin(pi*j/4)
+                      vv.append((xx,yy,zz))
+                  if j:
+                      for k in range(8):a=(j-1)*9+k;ff.append((a,a+1,a+10,a+9))
+              hlock=obj('V7 hair | articulated lock %02d'%idx,vv,ff,hair,neckparent,True)
+              bas=hlock.shape_key_add(name='Rest');flex=hlock.shape_key_add(name='Wind lag')
+              for i,(a,b) in enumerate(zip(bas.data,flex.data)):
+                  t=(i//9)/4;b.co=a.co+Vector((.052*t*t*(-1 if idx%2==0 else 1),-.03*t*t,.024*t*t))
+              for f,v in [(1,0),(14,.18),(31,.06),(48,.34),(63,.12),(76,.24),(92,.70),(103,.30),(118,.12),(144,.04)]:
+                  flex.value=v;flex.keyframe_insert(data_path='value',frame=min(144,f+idx*2))
+              mod=hlock.modifiers.new('Rounded layered lock','SUBSURF');mod.levels=2;mod.render_levels=2
+              mod=hlock.modifiers.new('Real lock thickness','SOLIDIFY');mod.thickness=.022
+              # Painted strand accents: small wine lines embedded along the lock, not on the face.
+              # Curve follows a separate short strip of the same surface.
+              accent=line('Painted hair strand %02d'%idx,[(x,-.29*sqrt(max(.015,1-(x/.553)**2-(z/.553)**2))-.065,z) for x,z,w in coords[:4]],.0045,ink,neckparent)
+              accent.hide_render=True # prevent a stationary line slipping away from the deforming lock
+          # Ponytail built as a chain of curved, overlapping tapered meshes, animated with a delayed sway.
+          pt=empty('Hair tie pivot',(0,.25,-.27),neckparent)
+          sphere('Hair tie',(0,0,0),(.105,.09,.09),trim,pt,24,12)
+          tailhair=profile('Hair tail | sculpted', [(-.52,.013,.024,.035,.12),(-.43,.055,.049,.026,.10),(-.26,.095,.065,.01,.055),(-.10,.104,.077,0,.015),(0,.068,.062,0,0)],hair,pt,n=32,fold=.07)
+          for f,a in [(1,-.04),(20,.10),(36,-.07),(52,.07),(78,-.04),(95,.14),(114,-.06),(144,.03)]:key(pt,'rotation_euler',f,(.05*sin(f*.13),a,0))
+          # Face is curved geometry with separate original expressions; not a photographed face.
+          nt=face.node_tree;pr=nt.nodes.get('Principled BSDF')
+          pr.inputs['Emission Strength'].default_value=.27
+          oldmix=next((n for n in nt.nodes if n.type=='MIX_RGB'),None)
+          if oldmix:
+              rx=nt.nodes.new('ShaderNodeTexImage');rx.image=bpy.data.images.load(str(Path('face_reaction.png').resolve()));rx.image.pack()
+              mix2=nt.nodes.new('ShaderNodeMixRGB');nt.links.new(oldmix.outputs[0],mix2.inputs[1]);nt.links.new(rx.outputs['Color'],mix2.inputs[2]);nt.links.new(mix2.outputs[0],pr.inputs['Base Color']);nt.links.new(mix2.outputs[0],pr.inputs['Emission Color'])
+              for f,value in [(1,0),(76,0),(84,.95),(98,1),(111,.45),(120,0),(144,0)]:mix2.inputs[0].default_value=value;mix2.inputs[0].keyframe_insert(data_path='default_value',frame=f)
+          # Thinner torso, longer lower legs, tailored illustrated seam details.
+          torso=next(o for o in pelvis.children if o.name.startswith('Torso |'))
+          for v in torso.data.vertices:
+              x,y,z=v.co;v.co.x=x*(.91+.10*(z/.66));v.co.y=y*.93
+          for o in list(pelvis.children):
+              if o.name.startswith('Collar crossed'):o.scale.x=.92
+          line('Tailored diagonal stitching',[(.095,-.153,.55),(.02,-.166,.40),(-.05,-.164,.23),(-.13,-.149,.10)],.006,ink,pelvis)
+          # Thin ink hem follows the underlying skirt; V7 still uses the animated garment mesh.
+          for o in list(pelvis.children):
+              if o.name.startswith('Free sash'):o.rotation_euler.y=-.04
+          line('Robe vertical stitched edge',[(-.16,-.145,.02),(-.19,-.155,-.16),(-.23,-.173,-.37),(-.25,-.178,-.51)],.004,ink,pelvis)
+          # Set sleeve pose-key weights to linear blends, preventing double interpolation bumps.
+          for sleeve in sleeves:
+              if sleeve.data.shape_keys and sleeve.data.shape_keys.animation_data:
+                  act=sleeve.data.shape_keys.animation_data.action
+                  try:
+                      for layer in act.layers:
+                          for st in layer.strips:
+                              for bag in st.channelbags:
+                                  for fc in bag.fcurves:
+                                      for k in fc.keyframe_points:k.interpolation='LINEAR'
+                  except (AttributeError,TypeError):pass
+          # Supporting masters, original face and clothing variants, present physically in the courtyard.
+          elder_robe=mat('Elder jade cloth','#263d43',emission=.10);elder_hair=mat('Elder silver hair','#a4adba',emission=.18)
+          elder_face=mat('Elder original graphic face','#c6b4c2');en=elder_face.node_tree;ep=en.nodes.get('Principled BSDF');et=en.nodes.new('ShaderNodeTexImage');et.image=bpy.data.images.load(str(Path('elder.png').resolve()));et.image.pack();en.links.new(et.outputs['Color'],ep.inputs['Base Color']);en.links.new(et.outputs['Color'],ep.inputs['Emission Color']);ep.inputs['Emission Strength'].default_value=.24
+          for ix,(x,y,rot) in enumerate([(-1.92,1.52,-.35),(1.72,2.10,.28)]):
+              er,eh,ed,ea,el=make_character('Master of awakening %d'%ix,(x,y,.02),.87 if ix else .94);er.rotation_euler.z=rot
+              for o in er.children_recursive:
+                  if o.type not in {'MESH','CURVE'}:continue
+                  for sl in o.material_slots:
+                      if sl.material==robe:sl.material=elder_robe
+                      elif sl.material==hair:sl.material=elder_hair
+                      elif sl.material==face:sl.material=elder_face
+                  if o.name.startswith('Sculpted head'):
+                      p=o.parent
+                      for side in (-1,1):
+                          line('Elder long side lock',[(side*.43,-.08,.26),(side*.47,-.16,.03),(side*.43,-.20,-.28),(side*.36,-.15,-.52)],.045,elder_hair,p)
+                      profile('Elder flowing beard',[(-.70,.008,.02,0,-.20),(-.58,.09,.045,0,-.25),(-.39,.17,.055,0,-.30),(-.26,.14,.05,0,-.30)],elder_hair,p,n=32,fold=.06)
+              for f,a in [(1,0),(48,.03),(81,-.06),(104,.03),(144,0)]:key(ed,'rotation_euler',f,(a,0,0))
+          # Deeper world: irregular stones, sculptural pine trunks, layered foliage and flower beds.
+          rockm=mat('Rock painted blue','#334e6a',emission=.10);pine=mat('Pine bark wine','#443045',emission=.08);pineleaf=mat('Pine layered teal','#254451',emission=.10)
+          for side in (-1,1):
+              for j in range(5):
+                  x=side*(2.2+R.random()*2.6);y=.2+j*1.25;h=R.uniform(.25,.66)
+                  profile('Garden angular rock',[(.01,h*.76,h*.58,x,y),(h*.30,h*.92,h*.70,x+.08,y),(h*.82,h*.52,h*.47,x-.08,y+.03),(h,h*.10,h*.12,x-.09,y)],rockm,n=7)
+              for i in range(3):
+                  x=side*(3.0+i*.95);y=1.2+i*1.65;h=3.2+i*.22
+                  line('Pine bent trunk',[(x,y,.02),(x-side*.16,y+.04,h*.42),(x+side*.13,y+.08,h*.75),(x-side*.05,y+.13,h)],.13,pine)
+                  for j in range(5):
+                      z=h*(.49+.11*j);xx=x+side*(.28*(-1)**j);line('Pine branch',[(x,y,z-.23),(xx,y,z),(xx+side*.34,y+.03,z+.05)],.055,pine)
+                      sphere('Pine foliage',(xx+side*.30,y+.03,z+.13),(.63-.055*j,.40,.19),pineleaf,seg=12,rings=8)
+              # Reuse real mesh instances for a denser illustrated ground cover.
+              petal_mesh=None;stem_mesh=None
+              for j in range(64):
+                  x=side*R.uniform(2.10,3.80);y=R.uniform(-1.0,3.4);z=R.uniform(.12,.28)
+                  if j==0:
+                      p=sphere('Flower crown prototype',(x,y,z),(.049,.049,.016),blossom,seg=8,rings=6);petal_mesh=p.data;p.scale=(.049,.049,.016)
+                  else:
+                      p=bpy.data.objects.new('Flower crown instance',petal_mesh);s.collection.objects.link(p);p.location=(x,y,z);p.scale=(.049,.049,.016)
+                  line('Flower stem fine',[(x,y,0),(x-.02,y,z*.75),(x,y,z)],.005,leaf)
+          # Background silhouette mountain forms visible above roof; no flat image backgrounds.
+          for j in range(7):
+              x=-12+4*j;y=11+j%2*3;h=R.uniform(5.5,9.0)
+              profile('Distant mountain mass',[(0,3,2,x,y),(h*.44,2.6,1.8,x+.3,y),(h*.80,1.6,1.2,x-.5,y),(h,.18,.3,x-.9,y)],rockm,n=7)
+          # More local depth: trim at individual risers, structural roof beams, decorative seams.
+          for i in range(3):line('Stair ink edge',[(-5,2.61+i*.26,.16+i*.13),(5,2.61+i*.26,.16+i*.13)],.018,ink)
+          for i in range(13):
+              x=-6+i;box('Recessed eave beam',(x,4.52,3.79),(.17,.88,.15),wood)
+          # Private spiritual aura: translucent moving ribbons and motes, never a public stone flash.
+          for o in list(s.objects):
+              if o.name.startswith('Spiritual mote'):bpy.data.objects.remove(o,do_unlink=True)
+          fxmat=bpy.data.materials.new('Aura | translucent emission');fxmat.use_nodes=True;n=fxmat.node_tree.nodes;n.clear();tr=n.new('ShaderNodeBsdfTransparent');em=n.new('ShaderNodeEmission');em.inputs[0].default_value=color('#8dcbff');em.inputs[1].default_value=2.6;mi=n.new('ShaderNodeMixShader');mi.inputs[0].default_value=.24;oo=n.new('ShaderNodeOutputMaterial');l=fxmat.node_tree.links;l.new(tr.outputs[0],mi.inputs[1]);l.new(em.outputs[0],mi.inputs[2]);l.new(mi.outputs[0],oo.inputs[0])
+          aura=empty('Private aura follows protagonist',(0,0,0),hero)
+          for i in range(5):
+              pts=[]
+              for k in range(85):
+                  u=k/84;a=2*pi*(u*1.18+i/5);rr=.39+.18*sin(pi*u);pts.append((rr*cos(a),rr*sin(a),.18+2.43*u+.07*sin(a*2)))
+              ar=line('Aura spiral ribbon %d'%i,pts,.009+(i%2)*.004,fxmat,aura)
+              for f,a in [(1,0),(82,0),(105,.48),(144,1.05)]:key(ar,'rotation_euler',f,(0,0,a+i*.08))
+          for f,v in [(1,.00001),(81,.00001),(88,.62),(96,1.04),(110,1),(144,1.03)]:key(aura,'scale',f,(v,v,v))
+          for i in range(18):
+              a=i*2*pi/18;r=.40+.12*(i%4)/3;po=sphere('Aura rising mote',(0,0,0),(.012,.012,.012),fx,aura,seg=8,rings=6)
+              for f in (82,95,112,144):
+                  t=(f-82)/62;key(po,'location',f,(r*cos(a+t*3),r*sin(a+t*3),.3+(i%7)*.24+t*.43))
+          # Freestyle contours are actual visible mesh edges, not a postprocessed outline on still images.
+          # Exclude particle and UI geometry. Use a collection of objects shared with the scene.
+          cont=bpy.data.collections.new('V7 | inked environment and characters');s.collection.children.link(cont)
+          for o in list(s.objects):
+              if o.type not in {'MESH','CURVE'}:continue
+              if o.name.startswith(('Aura','Spiritual','HUD','Distant mountain','Flower stem','Flower crown')):continue
+              if o.type=='MESH' and any(m==fxmat or m==fx for m in o.data.materials):continue
+              cont.objects.link(o)
+          try:
+              s.render.use_freestyle=True;s.view_layers[0].use_freestyle=True
+              fs=s.view_layers[0].freestyle_settings;fs.crease_angle=math.radians(105)
+              for ls in list(fs.linesets):fs.linesets.remove(ls)
+              ls=fs.linesets.new('Wine visible contours');ls.select_by_collection=True;ls.collection=cont;ls.collection_negation='INCLUSIVE';ls.select_by_edge_types=True;ls.select_by_visibility=True;ls.visibility='VISIBLE';ls.select_silhouette=True;ls.select_border=True;ls.select_crease=True;ls.select_external_contour=True;ls.select_material_boundary=False;ls.select_edge_mark=False
+              ls.linestyle.color=color('#49213b')[:3];ls.linestyle.thickness=1.85;ls.linestyle.alpha=.94
+          except Exception as e:
+              print('Freestyle setup warning:',e)
+              raise
+          # Three deliberately different camera angles, with cuts motivated by narration.
+          # 1: eye-level 3/4 establishes place, 2: close-up of non-reaction, 3: low angle reveals inner power.
+          for mk in list(s.timeline_markers):s.timeline_markers.remove(mk)
+          # Remove inherited wide framing; use horizontal sensor fit with explicit lens.
+          for c in (c1,c2,c3):c.animation_data_clear();c.data.sensor_fit='HORIZONTAL';c.data.dof.use_dof=False
+          # Camera keyframes are in local scene time, cuts are camera markers.
+          def shot(c,f,loc,target,lens):
+              c.location=loc;aim(c,target);c.data.lens=lens;c.keyframe_insert(data_path='location',frame=f);c.keyframe_insert(data_path='rotation_euler',frame=f);c.data.keyframe_insert(data_path='lens',frame=f)
+          shot(c1,1,(-3.0,-6.1,2.58),(-.12,0,1.38),31)
+          shot(c1,32,(-2.65,-5.85,2.49),(-.08,0,1.41),33)
+          shot(c2,33,(-1.18,-4.3,2.28),(-.18,-.19,1.82),44)
+          shot(c2,82,(-1.0,-3.9,2.17),(-.18,-.21,1.83),46)
+          shot(c3,83,(-2.1,-5.3,.88),(-.14,-.18,1.47),38)
+          shot(c3,144,(-1.76,-5.0,.91),(-.13,-.18,1.50),40)
+          for f,c in [(1,c1),(33,c2),(83,c3)]:mk=s.timeline_markers.new(c.name,frame=f);mk.camera=c
+          s.camera=c1
+          # Resize and re-position the UI for the actual final camera, after changing its lens.
+          s.frame_set(83);bpy.context.view_layer.update();vf=c3.data.view_frame(scene=s);dep=3.;xs=[p.x*dep/abs(p.z) for p in vf];ys=[p.y*dep/abs(p.z) for p in vf];nw=max(xs)-min(xs);nh=max(ys)-min(ys)
+          for o in ui2.children:
+              o.location.x*=nw/ww;o.location.y*=nh/hh;o.scale.x*=nw/ww;o.scale.y*=nh/hh
+          ui2.location=(0,min(ys)+nh*.11,-dep)
+          # Blender 5 compositor interface: correct output node, restrained glow.
+          if hasattr(s,'compositing_node_group'):
+              nt=bpy.data.node_groups.new('V7 | cinematic glow','CompositorNodeTree');s.compositing_node_group=nt;nt.interface.new_socket(name='Image',in_out='OUTPUT',socket_type='NodeSocketColor');r=nt.nodes.new('CompositorNodeRLayers');g=nt.nodes.new('CompositorNodeGlare');g.glare_type='FOG_GLOW';o=nt.nodes.new('NodeGroupOutput');nt.links.new(r.outputs['Image'],g.inputs['Image']);nt.links.new(g.outputs['Image'],o.inputs['Image'])
+          else:
+              s.use_nodes=True;nt=s.node_tree;nt.nodes.clear();r=nt.nodes.new('CompositorNodeRLayers');g=nt.nodes.new('CompositorNodeGlare');g.glare_type='FOG_GLOW';o=nt.nodes.new('CompositorNodeComposite');nt.links.new(r.outputs['Image'],g.inputs['Image']);nt.links.new(g.outputs['Image'],o.inputs['Image'])
+          # Camera projection diagnostics and save. Full-body crop is intentional only in close-up.
+          for f in (18,62,112):
+              s.frame_set(f);bpy.context.view_layer.update();print('V7 CAMERA',f,s.camera.name, 'hero head',tuple(round(v,3) for v in world_to_camera_view(s,s.camera,headmesh.matrix_world.translation)))
+          s.frame_set(1);bpy.ops.wm.save_as_mainfile(filepath=str(OUT/'Celestial_V7.blend'))
+          for f in (18,62,112):
+              s.frame_set(f);s.render.filepath=str(OUT/f'V7_{f:04d}.png');bpy.ops.render.render(write_still=True)
+          print('V7_VALIDATION_OK')
+          PY
+          cat > render_video.py <<'PY'
+          import bpy
+          from pathlib import Path
+          s=bpy.context.scene
+          s.cycles.samples=48
+          s.cycles.use_denoising=True
+          s.cycles.adaptive_threshold=.025
+          s.render.image_settings.file_format='PNG'
+          s.render.filepath=str(Path('frames').resolve())+'/'
+          s.frame_start=1;s.frame_end=144;s.frame_step=1
+          bpy.ops.render.render(animation=True)
+          PY
+          for name in face face_blink face_reaction elder; do rsvg-convert "$name.svg" -o "$name.png"; done
+          blender -b --python-exit-code 1 --python build.py
+          test -s output/Celestial_V7.blend
+          test -s output/V7_0018.png
+          test -s output/V7_0062.png
+          test -s output/V7_0112.png
+      - name: Disponibilizar revisao antes do video
+        uses: actions/upload-artifact@v4
+        with:
+          name: Celestial-V7-Validacao
+          path: output/
+          if-no-files-found: error
+      - name: Renderizar 144 fotogramas reais
+        run: |
+          blender -b output/Celestial_V7.blend --python-exit-code 1 --python render_video.py
+          test "$(find frames -maxdepth 1 -name '*.png' | wc -l)" -eq 144
+      - name: Montar MP4 preservando a faixa aprovada
+        run: |
+          AUDIO=$(find approved-v6 -type f -name audio.wav -print -quit)
+          test -n "$AUDIO"
+          cp "$AUDIO" output/audio.wav
+          echo "c57721984d60e755b198e0d39ce9b5442abc58ecc836a706b1f42eea78dc9da9  output/audio.wav" | sha256sum -c -
+          ffmpeg -hide_banner -y -framerate 24 -start_number 1 -i frames/%04d.png -i output/audio.wav -c:v libx264 -preset medium -crf 17 -pix_fmt yuv420p -c:a aac -b:a 160k -t 6 -movflags +faststart output/Celestial_V7_Animacao.mp4
+          ffprobe -v error -show_entries stream=codec_name,width,height,nb_frames:format=duration -of default=noprint_wrappers=1 output/Celestial_V7_Animacao.mp4
+          test -s output/Celestial_V7_Animacao.mp4
+      - name: Disponibilizar MP4 e projeto Blender
+        uses: actions/upload-artifact@v4
+        with:
+          name: Celestial-V7-Video
+          path: output/
+          if-no-files-found: error
