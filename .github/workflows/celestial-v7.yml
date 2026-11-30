@@ -1,4 +1,4 @@
-name: Celestial V7 - Contornos e Direcao
+name: Celestial V7.1 - Correcao do compositor
 on:
   workflow_dispatch:
   push:
@@ -656,11 +656,37 @@ jobs:
           for o in ui2.children:
               o.location.x*=nw/ww;o.location.y*=nh/hh;o.scale.x*=nw/ww;o.scale.y*=nh/hh
           ui2.location=(0,min(ys)+nh*.11,-dep)
-          # Blender 5 compositor interface: correct output node, restrained glow.
-          if hasattr(s,'compositing_node_group'):
-              nt=bpy.data.node_groups.new('V7 | cinematic glow','CompositorNodeTree');s.compositing_node_group=nt;nt.interface.new_socket(name='Image',in_out='OUTPUT',socket_type='NodeSocketColor');r=nt.nodes.new('CompositorNodeRLayers');g=nt.nodes.new('CompositorNodeGlare');g.glare_type='FOG_GLOW';o=nt.nodes.new('NodeGroupOutput');nt.links.new(r.outputs['Image'],g.inputs['Image']);nt.links.new(g.outputs['Image'],o.inputs['Image'])
-          else:
-              s.use_nodes=True;nt=s.node_tree;nt.nodes.clear();r=nt.nodes.new('CompositorNodeRLayers');g=nt.nodes.new('CompositorNodeGlare');g.glare_type='FOG_GLOW';o=nt.nodes.new('CompositorNodeComposite');nt.links.new(r.outputs['Image'],g.inputs['Image']);nt.links.new(g.outputs['Image'],o.inputs['Image'])
+          # Compositor compatibility: the glow is optional, the render is not.
+          try:
+              if bpy.app.version >= (5,0,0):
+                  nt=bpy.data.node_groups.new('V7 | cinematic glow','CompositorNodeTree')
+                  nt.interface.new_socket(name='Image',in_out='OUTPUT',socket_type='NodeSocketColor')
+                  s.compositing_node_group=nt
+                  o=nt.nodes.new('NodeGroupOutput')
+              else:
+                  s.use_nodes=True
+                  nt=s.node_tree;nt.nodes.clear()
+                  o=nt.nodes.new('CompositorNodeComposite')
+              r=nt.nodes.new('CompositorNodeRLayers')
+              nt.links.new(r.outputs['Image'],o.inputs['Image'])
+              try:
+                  g=nt.nodes.new('CompositorNodeGlare')
+                  if bpy.app.version >= (5,0,0):
+                      g.inputs['Type'].default_value='Fog Glow'
+                  else:
+                      g.glare_type='FOG_GLOW'
+                  nt.links.new(r.outputs['Image'],g.inputs['Image'])
+                  nt.links.new(g.outputs['Image'],o.inputs['Image'])
+                  print('V7_COMPOSITOR_GLOW_OK')
+              except Exception as exc:
+                  nt.links.new(r.outputs['Image'],o.inputs['Image'])
+                  print('V7_COMPOSITOR_GLOW_BYPASS:',repr(exc))
+          except Exception as exc:
+              print('V7_COMPOSITOR_DISABLED:',repr(exc))
+              if bpy.app.version >= (5,0,0):
+                  s.compositing_node_group=None
+              else:
+                  s.use_nodes=False
           # Camera projection diagnostics and save. Full-body crop is intentional only in close-up.
           for f in (18,62,112):
               s.frame_set(f);bpy.context.view_layer.update();print('V7 CAMERA',f,s.camera.name, 'hero head',tuple(round(v,3) for v in world_to_camera_view(s,s.camera,headmesh.matrix_world.translation)))
